@@ -202,7 +202,7 @@ For each source, over a period from a start date to an end date:
 - Sources and categories with history are archived, never deleted. The exception is a source that has only its opening snapshot, which can be deleted to undo a mistake.
 - A source always has at least one snapshot. Its only snapshot cannot be deleted on its own; the source is deleted instead.
 - Changing the base currency is rare and needs rates against the new base, so it is a deliberate settings action.
-- A change that touches several records is applied completely or not at all. This covers import, restore, closing a source and the adjustments made when backfilling.
+- A change that touches several records is applied completely or not at all. This covers import, agent change files, restore, closing a source and the adjustments made when backfilling.
 
 ### Known limit
 
@@ -231,6 +231,9 @@ The encrypted store protects data only while it stays in the app. These are the 
 | Encrypted backup file | Protected by the recovery phrase wherever the user keeps it |
 | The device's automatic cloud backup | The store and the lock state are excluded from it, so nothing leaves the device without the user choosing to |
 | Spreadsheet import file | Unprotected. It is created and filled in outside the app, so the app tells the user to delete it after importing |
+| Agent structure-only file (future) | Unprotected, but holds only account names, categories, currencies, tags and last-updated dates — never amounts |
+| Agent full data export (future) | Unprotected. Plain JSON with amounts for analysis by an AI agent; the app warns at export and tells the user to delete it afterwards |
+| Agent change-request file (future) | Unprotected. Proposed changes produced by an AI agent, previewed and explicitly confirmed by the user after unlocking before anything is written; the app tells the user to delete it afterwards |
 | Unencrypted spreadsheet export (future) | Unprotected. The app says so at the point of export |
 | Recovery phrase on screen | Shown only at setup and when replaced, for the user to write down |
 
@@ -239,6 +242,13 @@ The encrypted store protects data only while it stays in the app. These are the 
 - Backup is essential. With no server, a lost phone without a backup means lost history, so encrypted export belongs in the first version.
 - There is no automatic bank sync. All entry is manual or by file import.
 - Exchange rates cannot be fetched and are entered by hand.
+
+### Room for AI agent integration
+
+Fortuna stays offline and encrypted, so AI agents never touch the encrypted store, PIN or recovery phrase directly.
+
+- **File-based handoff (planned next):** Fortuna exports either a balance-free structure file (names, categories, currencies, tags and last-updated dates only) or an opt-in full JSON copy for reading, and accepts a versioned JSON change-request file (picked or shared into the app). Every proposed change goes through Recording's rules, is previewed in full after unlocking, and is applied completely or not at all only once the user confirms.
+- **Live agent connectors (deferred for later):** once the file-based handoff and automatic backups are in place, two live options can sit on top of the same shared core without adding network permission to the Android app: a local MCP server / CLI built on the KMP core (operating on a synced `.fortuna` backup on a desktop) and Android AppFunctions for on-device phone assistants.
 
 ### Room for network features
 

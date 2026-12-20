@@ -47,6 +47,14 @@ These keep the MVP small. Each is lifted by an item in the future plans.
 
 ## Future plans
 
+### Working with AI agents
+
+- **File-based AI agent handoff (UF-20).** Work with any AI agent without giving it access to the encrypted store or adding network permission:
+  - Export a **structure-only file** (account names, categories, currencies, tags and last-updated dates, with zero amounts) so an agent knows exact names and what needs updating without seeing balances.
+  - Export an opt-in **full JSON copy** (with amounts and history) when asking an agent to analyse net worth, growth or allocation, with an explicit warning that it leaves Fortuna's protection.
+  - Open or **share a change-request file** produced by an AI agent straight into Fortuna, review every proposed account, value, deposit, rate, tag and note in a preview screen after unlocking, and apply all changes atomically or reject them.
+- **Live AI agent connectors (deferred for later).** Kept for a later stage after the offline features: a **local MCP server and CLI** built directly on the shared KMP `core` (for desktop and local LLM agents working against a synced `.fortuna` backup), and **Android AppFunctions** (for on-device Android assistants, gated by unlock and confirmation, still with no `INTERNET` permission).
+
 ### Sharing
 
 - **Share a picture of a screen (UF-17).** The dashboard, a source or a chart as a picture to post on forums, with the amounts shown or hidden. With amounts hidden, percentages and the shape of charts stay, so progress can be discussed without revealing wealth. The app makes the picture itself and hands it to the phone's share sheet, so it works although the app blocks ordinary screenshots, and Fortuna itself still never uses the network.

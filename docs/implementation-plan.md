@@ -12,7 +12,7 @@ Starting point: when this plan was written, the repository held the design docum
 - **Checked without a computer.** From step 00, every pull request runs the core tests, compiles the Linux target and builds a debug app that can be downloaded and installed on a phone.
 - **Tests come from the documents.** The worked examples in the [architecture](architecture.md) and each rule in the [user flows](user-flows.md) become named test cases.
 
-Four stages build the MVP, and six more follow it:
+Four stages build the MVP, and seven more follow it:
 
 | Stage | Steps | What exists at the end |
 |---|---|---|
@@ -22,10 +22,11 @@ Four stages build the MVP, and six more follow it:
 | The Android app | 14 to 26 | The MVP, a group of screens at a time, then the release check |
 | After the release check | 27 | What the manual test run found, fixed |
 | Recording without limits | 28 to 33 | Closed sources, own categories, history in any order, imports, a new base currency, tags |
-| Protecting more data | 34 to 36 | A new PIN or phrase, backups offered and automatic, restore over existing data |
-| Keeping it up to date | 37 and 38 | Out-of-date markers, reminders and a quicker update |
-| Insights | 39 to 43 | Allocation, a projection, goals, debt payoff and a year in review |
-| Data out and sharing | 44 to 46 | Spreadsheet export, shared pictures and a home-screen widget |
+| Working with AI agents | 34 to 36 | Structure-only and full JSON exports, validated change-request files, Share-to-Fortuna |
+| Protecting more data | 37 to 39 | A new PIN or phrase, backups offered and automatic, restore over existing data |
+| Keeping it up to date | 40 and 41 | Out-of-date markers, reminders and a quicker update |
+| Insights | 42 to 46 | Allocation, a projection, goals, debt payoff and a year in review |
+| Data out and sharing | 47 to 49 | Spreadsheet export, shared pictures and a home-screen widget |
 
 ## Steps at a glance
 
@@ -65,19 +66,22 @@ Four stages build the MVP, and six more follow it:
 | 31 | Spreadsheet import | A template and an import that checks every row (UF-15) | Tests; app |
 | 32 | Change base currency | A choice on S-16, figures recalculated (UF-09) | Tests; app |
 | 33 | Tags and chart markers | Tags on values, markers on the charts | Tests; app |
-| 34 | Security settings | Change the PIN, replace the phrase and data key (UF-16) | Tests; app |
-| 35 | Backup prompts and automatic backups | An offer after updates, scheduled backups to a folder (UF-12) | Tests; app |
-| 36 | Restore over existing data | Restore from S-17 on a phone with data (UF-13) | Tests; app |
-| 37 | Out-of-date markers and reminders | Update frequency, markers on S-09, local notifications | Tests; app |
-| 38 | Periodic update extras | "Unchanged", the typing-mistake check, a summary (UF-04) | Tests; app |
-| 39 | Allocation by category | Net worth split by category (UF-10) | Tests; app |
-| 40 | Projection | Where net worth is heading, as an estimate | Tests; app |
-| 41 | Goals | Targets with progress and a projected date | Tests; app |
-| 42 | Debt payoff | A payoff date for each debt | Tests; app |
-| 43 | Year in review | Each year's change, split | Tests; app |
-| 44 | Spreadsheet export | An unencrypted copy in the import's layout | Tests; app |
-| 45 | Share a picture | A share action with amounts shown or hidden (UF-17) | Tests; app |
-| 46 | Home-screen widget | Net worth on the home screen, opt-in | App |
+| 34 | Agent handoff core | Structure-only and full JSON exports, change-request validation and apply (UF-20) | Tests |
+| 35 | AI assistant handoff screen | Settings screen to export for an agent and preview/confirm agent updates (UF-20) | Tests; app |
+| 36 | Share-to-Fortuna | Open or share an agent change file directly into lock-gated preview (UF-20) | Tests; app |
+| 37 | Security settings | Change the PIN, replace the phrase and data key (UF-16) | Tests; app |
+| 38 | Backup prompts and automatic backups | An offer after updates, scheduled backups to a folder (UF-12) | Tests; app |
+| 39 | Restore over existing data | Restore from S-17 on a phone with data (UF-13) | Tests; app |
+| 40 | Out-of-date markers and reminders | Update frequency, markers on S-09, local notifications | Tests; app |
+| 41 | Periodic update extras | "Unchanged", the typing-mistake check, a summary (UF-04) | Tests; app |
+| 42 | Allocation by category | Net worth split by category (UF-10) | Tests; app |
+| 43 | Projection | Where net worth is heading, as an estimate | Tests; app |
+| 44 | Goals | Targets with progress and a projected date | Tests; app |
+| 45 | Debt payoff | A payoff date for each debt | Tests; app |
+| 46 | Year in review | Each year's change, split | Tests; app |
+| 47 | Spreadsheet export | An unencrypted copy in the import's layout | Tests; app |
+| 48 | Share a picture | A share action with amounts shown or hidden (UF-17) | Tests; app |
+| 49 | Home-screen widget | Net worth on the home screen, opt-in | App |
 
 Screen numbers refer to the [screen map](screen-map.md).
 
@@ -468,18 +472,19 @@ Two notes on working order:
 
 ## After the MVP
 
-The future plans in the roadmap that work without a network, as steps 27 to 46. They follow the same rules as the MVP steps: one step, one pull request; the core first, with tests, then the screen.
+The future plans in the roadmap that work without a network, as steps 27 to 49. They follow the same rules as the MVP steps: one step, one pull request; the core first, with tests, then the screen.
 
-The order follows four ideas:
+The order follows five ideas:
 
 - **Fix what the release check found first,** before the first release reaches people.
 - **Settle the data model before building on it.** Recording changes come before the insights that read history, so nothing is built twice.
-- **Protect more as there is more to lose.** Security and backup steps follow the steps that let users enter years of history.
-- **Let data leave the app last.** Export, sharing and the widget show figures outside the app's protection, so they come once everything else is in place.
+- **Let AI agents help with updates and analysis safely.** File-based handoff follows Recording without limits so every new capability (categories, backfilling, tags, rates, closures) is immediately usable with an AI assistant while keeping Fortuna offline and human-confirmed.
+- **Protect more as there is more to lose.** Security and backup steps follow as users build up years of history.
+- **Let broader sharing and widgets come last.** Spreadsheet export, shared pictures and the widget show figures outside the app's protection, so they come once everything else is in place.
 
 Two features from the roadmap are already in the MVP: the change breakdown for a period and the base-currency view of a source.
 
-**The saved format after step 26.** Every step that changes what is saved adds a new format version and fixture, and still reads every older version, including backups made by earlier releases. Steps 33, 35, 37 and 41 are expected to change it; steps 28 and 29 did not need to, as version 1 already saves a source's status and every category with its kind and status.
+**The saved format after step 26.** Every step that changes what is saved adds a new format version and fixture, and still reads every older version, including backups made by earlier releases. Steps 33, 38, 40 and 44 are expected to change it; steps 28, 29 and 34 to 36 do not need to, as version 2 already saves every entity the agent handoff touches.
 
 ## Stage 5: after the release check
 
@@ -534,79 +539,108 @@ Two features from the roadmap are already in the MVP: the change breakdown for a
   - **Built:** format version 2 (`DatasetV2`, with a frozen v2 fixture beside the untouched v1 fixtures, still reading version 1 and v1 backups). `Dataset.tags` holds the user's tag list (`addTag`, `removeTag`), and snapshots carry optional `tags`, automatically adding new tags to the user's list on save. S-12 and S-14 include `TagPicker` (selectable chips from the user's list plus inline tag creation), S-10 history rows show tag pills, and `ValueChart` marks tagged and noted points on both source and net worth charts via a Vico `PointProvider` and shows the tags and notes when pressed (and on the full-screen chart).
 - **Done when:** a tagged jump shows a marker on both charts, and the note or tag explains it when pressed.
 
-## Stage 7: protecting more data
+## Stage 7: working with AI agents
 
-### Step 34: change security settings (UF-16)
+File-based handoff (UF-20): works with any AI assistant today while keeping Fortuna strictly offline (no `INTERNET` permission), encrypted at rest, and human-confirmed on every write. Live connectors (a local MCP server / CLI on `core` and Android AppFunctions) are deferred for later.
+
+### Step 34: agent handoff core (UF-20)
+
+- **Builds:** versioned JSON formats and core functions in `core` for exchanging data with any AI agent:
+  - **Structure-only export (`exportAgentStructure`):** base currency, active and archived categories, active and closed accounts (names, categories, currencies, last-updated dates), foreign currencies in use, and the user's tag list — strictly zero amounts or rate figures, safe to share with any AI so it uses exact names and knows what is due.
+  - **Full readable export (`exportAgentSnapshot`):** opt-in plain JSON with full history, rates, tags, notes and calculated net worth / source summaries for AI analysis.
+  - **Change-request plan & apply (`checkAgentChanges`, `applyAgentChanges`):** reads a versioned JSON batch of proposed actions (add categories, add accounts, record/correct/insert values with amount added, notes and tags, record rates, close/reopen accounts), checks every item strictly against all recording rules, lists every change, date conflict, missing exchange rate and validation problem by item, and applies all changes atomically or changes nothing.
+- **Tests:** locked schema fixtures; structure-only export verified never to contain any balance, deposit or rate figure; full snapshot round-trip; every recording rule enforced on change-request batches; conflicts, missing rates and invalid items reported cleanly with zero partial writes.
+- **Done when:** all core tests pass on the JVM and the Linux target compiles.
+
+### Step 35: AI assistant handoff screen (UF-20)
+
+- **Builds:** an "AI assistant" screen under S-15 Settings:
+  - Export the **structure-only file** (labelled as containing no amounts) or a **full data copy** (with an explicit warning that it is unencrypted and leaves Fortuna's protection), saved via Storage Access Framework or shared through the share sheet, alongside a short copyable schema/prompt guide an agent can follow.
+  - Choose a change-request JSON file produced by an AI agent, inspect a clear **Preview & confirm** screen (every new account, category, value, deposit, tag, note, rate and conflict listed; switch to replace or skip dates that already have a value; enter any missing exchange rate via `RateDialog`), apply in one tap, and remind the user to delete the unprotected file.
+- **Tests:** view model tests covering both exports, previewing and applying a multi-action agent file, conflict skip/replace, missing rate entry, and refusing invalid files with itemized errors.
+- **Done when:** on a phone, the user can export a structure-only file (with no amounts) or full snapshot, pick an agent-generated change file, preview every change, confirm, and see the dashboard, charts, tags and rates update together.
+
+### Step 36: Share-to-Fortuna (UF-20)
+
+- **Builds:** Android `ACTION_VIEW` and `ACTION_SEND` intent handling for Fortuna change-request JSON files so tapping or sharing a file from an AI chat app, Files app or cloud drive opens Fortuna straight into the **Preview & confirm** flow.
+  - **Security:** if Fortuna is locked, the incoming URI is held only until unlock; nothing is read from or written to the encrypted store while locked, and nothing is saved until the user reviews the preview and confirms.
+- **Tests:** incoming share/open while unlocked goes straight to preview; while locked waits behind S-07 and opens preview right after unlocking; cancelling or a bad file leaves existing data untouched.
+- **Done when:** sharing a change-request file from another app on the phone unlocks Fortuna (if locked), shows the preview, and applies the changes only on confirmation.
+
+## Stage 8: protecting more data
+
+### Step 37: change security settings (UF-16)
 
 - **Builds:** changing the PIN from settings with the current PIN, and replacing the recovery phrase, which shows and confirms new words. Replacing the data key too, so an old phrase or backup can no longer open new data.
 - **Done when:** after a PIN change the old PIN fails and the new one works; after replacing the phrase the old one is refused and the new one recovers the app.
 
-### Step 35: backup prompts and automatic backups (UF-12)
+### Step 38: backup prompts and automatic backups (UF-12)
 
 - **Builds:** an offer to back up after each periodic update when there are changes since the last backup. Automatic backups, off by default: an encrypted backup saved on a schedule, or after each update, to a folder the user chooses once. If the folder is synced to the user's own cloud storage, the phone uploads it; Fortuna itself still never uses the network.
 - **Done when:** finishing an update offers a backup; with automatic backups on, a new file appears in the chosen folder and restores on a fresh install.
 
-### Step 36: restore over existing data (UF-13)
+### Step 39: restore over existing data (UF-13)
 
 - **Builds:** restoring a backup on a phone that already has data, from S-17. The app says what will be replaced and offers a backup of the current data first.
 - **Done when:** a restore over existing data replaces it with the backup's, and a refused or cancelled restore leaves the current data unchanged.
 
-## Stage 8: keeping it up to date
+## Stage 9: keeping it up to date
 
-### Step 37: out-of-date markers and update reminders
+### Step 40: out-of-date markers and update reminders
 
 - **Builds:** an expected update frequency for each source, with a default, set on S-11 and the source page. Sources past it are marked on S-09. Update reminders are local notifications when an update is due; they name no amounts and no source names.
 - **Done when:** a source left past its frequency is marked, an update clears the mark, and a reminder appears when one is due and opens the app at the lock screen.
 
-### Step 38: periodic update extras (UF-04)
+### Step 41: periodic update extras (UF-04)
 
 - **Builds:** an "unchanged" action on S-14 that records the same value with nothing added; a check that asks before saving a value far from the last, such as ten times larger; and a summary after the last source, with the change since the previous update split as in the breakdown.
 - **Done when:** an update can mark a source unchanged in one tap, a likely typing mistake is caught before it is saved, and the summary's parts add up to the change.
 
-## Stage 9: insights
+## Stage 10: insights
 
-### Step 39: allocation by category (UF-10)
+### Step 42: allocation by category (UF-10)
 
 - **Builds:** net worth split by category, now and at a past date, as a chart on the net worth card, in the currency the dashboard shows.
 - **Done when:** the split adds up to total assets, debts are shown apart, and it follows the dashboard's currency choice.
 
-### Step 40: projection
+### Step 43: projection
 
 - **Builds:** where net worth is heading, from the rate of saving and growth over a chosen period of history. Worked out on the phone, shown as a dashed continuation of the chart, and clearly labelled as an estimate.
 - **Done when:** the projection follows a hand calculation on known data, and says it needs more history when there is too little.
 
-### Step 41: goals
+### Step 44: goals
 
-- **Builds:** a target for net worth, or for one source, with progress towards it and a projected date from step 40. Goals are saved with the data and included in backups.
+- **Builds:** a target for net worth, or for one source, with progress towards it and a projected date from step 43. Goals are saved with the data and included in backups.
 - **Done when:** a goal shows its progress and date, moves as values are added, and says when it is reached.
 
-### Step 42: debt payoff
+### Step 45: debt payoff
 
 - **Builds:** for a debt, the date it is paid off at the repayments recorded so far, with the interest still to pay.
 - **Done when:** the date matches a hand calculation on known repayments, and a debt with no repayments says so instead of showing a date.
 
-### Step 43: year in review
+### Step 46: year in review
 
 - **Builds:** a summary of each year: net worth at its start and end, what was put in, growth, currency effect, and the best and worst months. Offered from the Growth page.
 - **Done when:** each year's parts add up to its change, and a year with little history still reads sensibly.
 
-## Stage 10: data out and sharing
+## Stage 11: data out and sharing
 
-### Step 44: spreadsheet export
+### Step 47: spreadsheet export
 
 - **Builds:** an unencrypted copy of the data in the same layout as the import template, so a file exported can be imported again. The app says, at the point of export, that the file leaves its protection.
 - **Done when:** an export opens in a spreadsheet app, and importing it into a fresh install gives the same figures.
 
-### Step 45: share a picture of a screen (UF-17)
+### Step 48: share a picture of a screen (UF-17)
 
 - **Builds:** a share action on the dashboard, a source page, the charts and the year in review, with a preview where amounts are shown or hidden. With amounts hidden, percentages and the shape of charts stay. The app draws the picture itself and hands it to the share sheet, so it works although the app blocks screenshots.
 - **Done when:** a shared picture with amounts hidden shows no amount, and one with amounts shown matches the screen.
 
-### Step 46: home-screen widget
+### Step 49: home-screen widget
 
 - **Builds:** an optional widget with net worth and its change, amounts hidden unless the user turns them on in the app. It never shows source names, and it is empty while the app has no data.
 - **Done when:** with amounts hidden, the widget shows only the change as a percentage; turning amounts on in the app shows them; and it updates after a change in the app.
 
 ### Not planned here
 
-The network features in the roadmap, automatic exchange rates and open banking, change the app's promise that it never uses the network. They need their own design before they are planned.
+- **Live AI agent connectors (deferred for later):** a **local MCP server and CLI** built directly on the shared KMP `core` (for desktop/local LLM agents operating on a synced `.fortuna` backup from step 38) and **Android AppFunctions** (`androidx.appfunctions`, for on-device Android assistants gated by unlock and confirmation). Both keep the Android app offline and can be planned on top of the core once the file-based handoff and automatic backups are in place.
+- **Network features:** automatic exchange rates and open banking from the roadmap change the app's promise that it never uses the network. They need their own design before they are planned.
