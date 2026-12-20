@@ -48,6 +48,7 @@ import io.github.arpit92k.fortuna.setup.Problem
 import io.github.arpit92k.fortuna.source.ConfirmDialog
 import io.github.arpit92k.fortuna.ui.BackButton
 import io.github.arpit92k.fortuna.ui.ButtonIcon
+import io.github.arpit92k.fortuna.ui.CurrencyPickerDialog
 import io.github.arpit92k.fortuna.ui.FortunaIcon
 import io.github.arpit92k.fortuna.ui.IconTile
 import io.github.arpit92k.fortuna.ui.RateDialog
@@ -284,9 +285,10 @@ private sealed interface Editing {
 }
 
 /**
- * S-16 Currencies and rates: each foreign currency in use, the accounts in it,
- * and its rates newest first. A rate can be added for any date up to today,
- * corrected, or deleted after asking, unless an account's opening value needs it.
+ * S-16 Currencies and rates: the main currency (with a deliberate action to
+ * change it), each foreign currency in use, the accounts in it, and its rates
+ * newest first. A rate can be added for any date up to today, corrected, or
+ * deleted after asking, unless an account's opening value needs it.
  */
 @Composable
 fun CurrenciesScreen(
@@ -297,21 +299,49 @@ fun CurrenciesScreen(
     onCancelDelete: () -> Unit,
     onClearProblem: () -> Unit,
     onBack: () -> Unit,
+    onBeginBaseChange: (Currency) -> Unit = {},
+    onBaseChangeRate: (Currency, Rate) -> Unit = { _, _ -> },
+    onConfirmBaseChange: () -> Unit = {},
+    onCancelBaseChange: () -> Unit = {},
 ) {
     // Kept as plain text so it survives rotation; looked up again against the current figures.
     var editingKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickingBase by rememberSaveable { mutableStateOf(false) }
+    var baseRateFor by rememberSaveable { mutableStateOf<String?>(null) }
     val editing = editingKey?.let(::decode)
     Page(stringResource(R.string.currencies_title), onBack, "currencies") {
         if (ui == null) return@Page
-        if (ui.currencies.isEmpty()) {
-            Text(
-                stringResource(R.string.currencies_none, ui.base.code),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(8.dp).testTag("currencies-none"),
-            )
-            return@Page
-        }
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "main-currency") {
+                Card(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("main-currency")) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            stringResource(R.string.currencies_main_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text("${ui.base.code} · ${ui.base.name}", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.currencies_main_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(
+                            onClick = { onClearProblem(); pickingBase = true },
+                            modifier = Modifier.testTag("change-base-currency"),
+                        ) { Text(stringResource(R.string.currencies_main_change)) }
+                    }
+                }
+            }
+            if (ui.currencies.isEmpty()) {
+                item(key = "no-foreign-currencies") {
+                    Text(
+                        stringResource(R.string.currencies_none, ui.base.code),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(8.dp).testTag("currencies-none"),
+                    )
+                }
+            }
             for (entry in ui.currencies) {
                 item(key = entry.currency.code) {
                     Card(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("currency-${entry.currency.code}")) {
@@ -378,6 +408,78 @@ fun CurrenciesScreen(
             onConfirm = onConfirmDelete,
             onDismiss = onCancelDelete,
         )
+    }
+
+    if (pickingBase && ui != null) {
+        CurrencyPickerDialog(
+            suggested = null,
+            inUse = ui.currencies.map { it.currency },
+            onChoose = { chosen ->
+                pickingBase = false
+                if (chosen != ui.base) onBeginBaseChange(chosen)
+            },
+            onDismiss = { pickingBase = false },
+        )
+    }
+
+    ui?.changingBase?.let { changing ->
+        AlertDialog(
+            onDismissRequest = { if (!changing.working) { baseRateFor = null; onCancelBaseChange() } },
+            title = { Text(stringResource(R.string.currencies_main_dialog_title, changing.plan.newBase.code)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.currencies_main_dialog_text, changing.plan.newBase.code))
+                    changing.plan.ratesNeeded.forEach { (currency, date) ->
+                        val given = changing.rates[currency]
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (given == null) {
+                                    stringResource(R.string.import_rate_needed, currency.code, formatDate(date))
+                                } else {
+                                    stringResource(R.string.import_rate_given, formatRate(given), formatDate(date))
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = { baseRateFor = currency.code },
+                                enabled = !changing.working,
+                                modifier = Modifier.testTag("base-change-rate-${currency.code}"),
+                            ) {
+                                Text(stringResource(if (given == null) R.string.import_enter_rate else R.string.currencies_change))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = onConfirmBaseChange,
+                    enabled = changing.ready && !changing.working,
+                    modifier = Modifier.testTag("base-change-confirm"),
+                ) { Text(stringResource(R.string.currencies_main_confirm)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { baseRateFor = null; onCancelBaseChange() },
+                    enabled = !changing.working,
+                ) { Text(stringResource(R.string.date_cancel)) }
+            },
+            modifier = Modifier.testTag("base-change-dialog"),
+        )
+        val rateCurrency = baseRateFor?.let { Currency.forCode(it) }
+        val rateDate = rateCurrency?.let { changing.plan.ratesNeeded[it] }
+        if (rateCurrency != null && rateDate != null) {
+            RateDialog(
+                title = stringResource(R.string.import_rate_title, rateCurrency.code),
+                foreign = rateCurrency,
+                base = changing.plan.newBase,
+                date = rateDate,
+                initial = changing.rates[rateCurrency],
+                onConfirm = { rate, _ -> onBaseChangeRate(rateCurrency, rate); baseRateFor = null },
+                onDismiss = { baseRateFor = null },
+            )
+        }
     }
 
     if (ui == null || editing == null) return

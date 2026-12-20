@@ -424,6 +424,10 @@ private fun UnlockedApp(core: Core, screens: Screens) {
                 onConfirmDelete = screens.currencies::confirmDelete,
                 onCancelDelete = screens.currencies::cancelDelete,
                 onClearProblem = screens.currencies::clearProblem,
+                onBeginBaseChange = screens.currencies::beginBaseChange,
+                onBaseChangeRate = screens.currencies::baseChangeRate,
+                onConfirmBaseChange = screens.currencies::confirmBaseChange,
+                onCancelBaseChange = screens.currencies::cancelBaseChange,
                 onBack = tryLeave,
             )
         }
@@ -517,7 +521,10 @@ private fun leave(current: Destination, screens: Screens) {
         // Leaving the walk keeps the date; what was entered is already saved.
         Destination.UpdateStep -> screens.update.stop()
         Destination.Update -> screens.update.finish()
-        Destination.Currencies -> screens.currencies.clearProblem()
+        Destination.Currencies -> {
+            screens.currencies.clearProblem()
+            screens.currencies.cancelBaseChange()
+        }
         Destination.Categories -> screens.categories?.clearProblem()
         Destination.Import -> screens.importer?.reset()
         Destination.Backup -> screens.backup.clearMessage()

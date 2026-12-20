@@ -342,8 +342,14 @@
     <!-- S-15 Settings and S-16 Currencies and rates -->
     <string name="settings_title">Settings</string>
     <string name="settings_currencies">Currencies and rates</string>
-    <string name="settings_currencies_body">The exchange rates for accounts in other currencies.</string>
+    <string name="settings_currencies_body">Your main currency, and exchange rates for accounts in other currencies.</string>
     <string name="currencies_title">Currencies and rates</string>
+    <string name="currencies_main_label">Main currency</string>
+    <string name="currencies_main_body">Totals and charts are shown in this currency.</string>
+    <string name="currencies_main_change">Change main currency</string>
+    <string name="currencies_main_dialog_title">Change main currency to %1$s?</string>
+    <string name="currencies_main_dialog_text">Totals, charts and account pages will be shown in %1$s. Rates already recorded will be converted where possible.</string>
+    <string name="currencies_main_confirm">Change</string>
     <string name="currencies_none">All your accounts are in %1$s. Choose another currency when adding an account, and its rates appear here.</string>
     <string name="currencies_used_by">Used by %1$s</string>
     <string name="currencies_add_rate">Add a rate</string>
