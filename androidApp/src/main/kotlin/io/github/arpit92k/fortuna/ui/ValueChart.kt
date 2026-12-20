@@ -41,6 +41,7 @@ import com.patrykandpatrick.vico.compose.cartesian.axis.rememberAxisLabelCompone
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
+import com.patrykandpatrick.vico.compose.cartesian.data.LineCartesianLayerModel
 import com.patrykandpatrick.vico.compose.cartesian.data.lineModel
 import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLine
@@ -56,6 +57,7 @@ import com.patrykandpatrick.vico.compose.common.ProvideVicoTheme
 import com.patrykandpatrick.vico.compose.common.component.ShapeComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberShapeComponent
 import com.patrykandpatrick.vico.compose.common.component.rememberTextComponent
+import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
 import io.github.arpit92k.fortuna.R
 import kotlinx.datetime.toJavaLocalDate
@@ -120,6 +122,8 @@ fun ValueChart(points: List<ChartPoint>, modifier: Modifier = Modifier, fill: Bo
     val line = MaterialTheme.colorScheme.primary
     val text = MaterialTheme.colorScheme.onSurfaceVariant
     val investedLine = MaterialTheme.colorScheme.outline
+    val markerDotColor = MaterialTheme.colorScheme.tertiary
+    val hasMarkers = remember(points) { points.any { it.marked } }
     // Hidden amounts keep the line's shape, but lose the figures on the axis and the marker.
     val hidden = LocalAmountsHidden.current
     val summary = if (hidden) {
@@ -129,13 +133,13 @@ fun ValueChart(points: List<ChartPoint>, modifier: Modifier = Modifier, fill: Bo
     }
 
     Column(modifier) {
-        if (withInvested) ChartLegend(line, investedLine)
+        if (withInvested || hasMarkers) ChartLegend(line, investedLine, withInvested, if (hasMarkers) markerDotColor else null)
         ProvideVicoTheme(rememberM3VicoTheme(lineCartesianLayerColors = listOf(line, investedLine), textColor = text)) {
             val label = rememberAxisLabelComponent(style = TextStyle(color = text, fontSize = 11.sp))
             val markerLabel = rememberTextComponent(
                 style = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp),
-                // The value, then the gain to that point on a second line.
-                lineCount = 2,
+                // Date and value, gain, plus any tags or notes on a marked point.
+                lineCount = 5,
                 padding = Insets(8.dp, 4.dp),
                 background = rememberShapeComponent(
                     fill = Fill(MaterialTheme.colorScheme.surface),
@@ -143,27 +147,54 @@ fun ValueChart(points: List<ChartPoint>, modifier: Modifier = Modifier, fill: Bo
                     strokeThickness = 1.dp,
                 ),
             )
+            val markerPointComponent = rememberShapeComponent(
+                fill = Fill(markerDotColor),
+                shape = CircleShape,
+                strokeFill = Fill(MaterialTheme.colorScheme.surface),
+                strokeThickness = 2.dp,
+            )
+            val markerPoint = remember(markerPointComponent) { LineCartesianLayer.Point(markerPointComponent, size = 10.dp) }
+            val pointProvider = remember(byDay, hasMarkers, markerPoint) {
+                if (!hasMarkers) {
+                    null
+                } else {
+                    object : LineCartesianLayer.PointProvider {
+                        override fun getPoint(
+                            entry: LineCartesianLayerModel.Entry,
+                            seriesIndex: Int,
+                            extraStore: ExtraStore,
+                        ): LineCartesianLayer.Point? =
+                            if (byDay[entry.x]?.marked == true) markerPoint else null
+
+                        override fun getLargestPoint(extraStore: ExtraStore): LineCartesianLayer.Point = markerPoint
+                    }
+                }
+            }
             val gainLabel = stringResource(R.string.chart_gain)
             val marker = rememberDefaultCartesianMarker(
                 label = markerLabel,
                 valueFormatter = remember(byDay, hidden, gainLabel) {
                     DefaultCartesianMarker.ValueFormatter { _, targets ->
-                        val point = targets.firstOrNull()?.let { byDay[it.x] }
-                        val gain = point?.gain
-                        val invested = point?.invested
+                        val point = targets.firstOrNull()?.let { byDay[it.x] } ?: return@ValueFormatter ""
+                        val gain = point.gain
+                        val invested = point.invested
                         // The gain to this point, as a percentage of what was put in; kept while amounts are hidden.
                         val percent = if (gain != null && invested != null && invested.minorUnits > 0) {
                             formatPercent(gain.minorUnits * 100.0 / invested.minorUnits)
                         } else {
                             null
                         }
-                        when {
-                            point == null -> ""
-                            hidden -> listOfNotNull(formatDate(point.date), percent).joinToString("  ·  ")
-                            gain == null -> "${formatDate(point.date)}  ·  ${formatMoney(point.value)}"
-                            else -> "${formatDate(point.date)}  ·  ${formatMoney(point.value)}\n" +
-                                gainLabel.format(formatSignedMoney(gain) + (percent?.let { " ($it)" } ?: ""))
+                        val gainLine = gain?.let {
+                            gainLabel.format(formatSignedMoney(it) + (percent?.let { p -> " ($p)" } ?: ""))
                         }
+                        formatChartMarker(
+                            point = point,
+                            hidden = hidden,
+                            dateText = formatDate(point.date),
+                            valueText = formatMoney(point.value),
+                            gainLine = gainLine,
+                            percentText = percent,
+                        )
                     }
                 },
                 indicator = { color -> ShapeComponent(Fill(color), CircleShape) },
@@ -180,6 +211,7 @@ fun ValueChart(points: List<ChartPoint>, modifier: Modifier = Modifier, fill: Bo
                                     areaFill = LineCartesianLayer.AreaFill.single(
                                         Fill(Brush.verticalGradient(listOf(line.copy(alpha = 0.25f), Color.Transparent))),
                                     ),
+                                    pointProvider = pointProvider,
                                 ),
                                 // What was put in: dashed and quiet, so the value stays the line that leads.
                                 if (withInvested) {
@@ -227,12 +259,21 @@ fun ValueChart(points: List<ChartPoint>, modifier: Modifier = Modifier, fill: Bo
     }
 }
 
-/** Which line is which: the value, solid, and what was put in, dashed. */
+/** Which line is which: the value, solid, what was put in, dashed, and any tagged or noted markers. */
 @Composable
-private fun ChartLegend(value: Color, invested: Color) {
+private fun ChartLegend(value: Color, invested: Color, showInvested: Boolean, markerDot: Color? = null) {
     Row(Modifier.padding(start = 8.dp, bottom = 4.dp).testTag("chart-legend"), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         LegendItem(value, dashed = false, stringResource(R.string.chart_value))
-        LegendItem(invested, dashed = true, stringResource(R.string.chart_invested))
+        if (showInvested) LegendItem(invested, dashed = true, stringResource(R.string.chart_invested))
+        if (markerDot != null) LegendDotItem(markerDot, stringResource(R.string.chart_marked))
+    }
+}
+
+@Composable
+private fun LegendDotItem(color: Color, label: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(8.dp)) { drawCircle(color) }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -37,6 +37,7 @@ import io.github.arpit92k.fortuna.ui.ChartRange
 import io.github.arpit92k.fortuna.ui.GainText
 import io.github.arpit92k.fortuna.ui.ValueChart
 import io.github.arpit92k.fortuna.ui.breakdownStart
+import io.github.arpit92k.fortuna.ui.formatDate
 import io.github.arpit92k.fortuna.ui.pointsFrom
 import io.github.arpit92k.fortuna.ui.rangeSummary
 import io.github.arpit92k.fortuna.core.insights.NetWorthChange
@@ -64,6 +65,7 @@ fun ChartScreen(
     val shown = remember(points, range) { pointsFrom(points, range.start(today)) }
     val summary = remember(shown, liability) { rangeSummary(shown, liability) }
     val split = remember(shown, breakdown) { if (shown.isEmpty()) null else breakdown?.invoke(breakdownStart(shown)) }
+    val markedPoints = remember(shown) { shown.filter { it.marked }.reversed() }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().testTag(CHART_SCREEN)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, end = 16.dp)) {
@@ -111,6 +113,27 @@ fun ChartScreen(
                     ValueChart(shown, Modifier.fillMaxWidth().weight(1f), fill = true)
                 } else {
                     ValueChart(shown, Modifier.fillMaxWidth().height(ScrollingChartHeight), fill = true)
+                }
+                if (markedPoints.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("chart-markers-list"),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.chart_marked_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        markedPoints.take(5).forEach { point ->
+                            point.annotations.forEach { annotation ->
+                                Text(
+                                    "${formatDate(point.date)} · ${annotation.summary()}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

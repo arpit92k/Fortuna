@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import io.github.arpit92k.fortuna.ui.ChartAnnotation
 import io.github.arpit92k.fortuna.ui.ChartPoint
 import io.github.arpit92k.fortuna.ui.sourcePoints
 import kotlinx.datetime.LocalDate
@@ -114,6 +115,7 @@ data class HistoryRow(
     val opening: Boolean,
     /** What deleting it does to the value after it (UF-06), or null for the latest. */
     val deleteNext: NextAdjustment? = null,
+    val tags: List<String> = emptyList(),
 )
 
 /** The source page's figures on [today], from the core's insights. Null if the source is gone. */
@@ -125,6 +127,7 @@ fun sourcePageOf(data: Dataset, id: SourceId, today: LocalDate): SourcePageUi? {
             entry.date, entry.value, entry.change, entry.amountAdded, entry.growth, entry.note,
             opening = index == 0,
             deleteNext = data.deleteAdjustment(id, entry.date),
+            tags = entry.tags,
         )
     }
     return SourcePageUi(
@@ -158,9 +161,10 @@ private fun inBaseOf(data: Dataset, id: SourceId, entries: List<HistoryEntry>, t
     val end = maxOf(today, entries.last().date)
     val points = data.sourceInBase(id, end)
     val byDate = points.associateBy { it.date }
+    val annotationsByDate = entries.associate { it.date to entryAnnotations(it) }
     return InBase(
         value = points.last().value,
-        chart = points.map { ChartPoint(it.date, it.value, it.invested) },
+        chart = points.map { ChartPoint(it.date, it.value, it.invested, annotationsByDate[it.date].orEmpty()) },
         sinceOpening = data.changeOver(id, opening, end),
         rows = entries.zipWithNext().associate { (before, after) ->
             after.date to BaseRow(byDate.getValue(after.date).value, data.changeOver(id, before.date, after.date))
@@ -293,9 +297,16 @@ private fun investedPoints(entries: List<HistoryEntry>, openingPutIn: Money): Li
     return entries.map { entry ->
         val now = put?.let { it + entry.amountAdded!! } ?: openingPutIn
         put = now
-        ChartPoint(entry.date, entry.value, now)
+        ChartPoint(entry.date, entry.value, now, entryAnnotations(entry))
     }
 }
+
+private fun entryAnnotations(entry: HistoryEntry): List<ChartAnnotation> =
+    if (entry.tags.isNotEmpty() || !entry.note.isNullOrBlank()) {
+        listOf(ChartAnnotation(tags = entry.tags, note = entry.note))
+    } else {
+        emptyList()
+    }
 
 /**
  * What a source has earned since its opening value, against that value plus

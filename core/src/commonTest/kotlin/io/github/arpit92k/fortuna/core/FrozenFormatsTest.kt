@@ -48,6 +48,14 @@ class FrozenFormatsTest {
     }
 
     @Test
+    fun theDatasetV2FixtureIsUnchanged() {
+        assertEquals(
+            "89f2800b441fd4974d402c931f3af197900203abe53726a2317e2e80db7257cf",
+            sha256(FormatFixtures.DATASET_V2.encodeToByteArray()),
+        )
+    }
+
+    @Test
     fun theBackupFixtureIsUnchanged() {
         assertEquals("1daa1e5652d636d5dbc32a7ec5734c946c62a16681e9270971c0175b7fa6321c", sha256(BackupFixtures.BACKUP_V1))
     }

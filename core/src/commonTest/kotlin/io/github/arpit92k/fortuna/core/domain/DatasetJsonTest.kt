@@ -78,7 +78,19 @@ class DatasetJsonTest {
 
     @Test
     fun writtenFilesStartWithTheFormatVersion() {
-        assertTrue(DatasetJson.encode(fixture).startsWith("""{"formatVersion":1,"""))
+        assertTrue(DatasetJson.encode(fixture).startsWith("""{"formatVersion":2,"""))
+    }
+
+    @Test
+    fun theVersion2FixtureLoadsWithTagsAndRoundTrips() {
+        val v2 = DatasetJson.decode(FormatFixtures.DATASET_V2)
+        assertEquals(listOf("Bonus", "House sale"), v2.tags)
+        val april = v2.source(SourceId(6))!!.snapshots.on(LocalDate(2026, 4, 30))!!
+        assertEquals(listOf("Bonus"), april.tags)
+        assertEquals("Annual bonus", april.note)
+        assertEquals(emptyList(), v2.source(SourceId(6))!!.snapshots.on(LocalDate(2026, 1, 31))!!.tags)
+        assertEquals(v2, DatasetJson.decode(DatasetJson.encode(v2)))
+        assertTrue("\"tags\"" !in DatasetJson.encode(fixture), "absent when neither dataset nor snapshots have tags")
     }
 
     // Files that must be refused.
@@ -86,9 +98,9 @@ class DatasetJsonTest {
     @Test
     fun anUnknownFormatVersionIsRefusedBeforeAnythingElseIsRead() {
         val failure = assertFailsWith<UnsupportedFormatVersionException> {
-            DatasetJson.decode("""{"formatVersion": 2, "somethingNew": true}""")
+            DatasetJson.decode("""{"formatVersion": 3, "somethingNew": true}""")
         }
-        assertEquals(2, failure.version)
+        assertEquals(3, failure.version)
     }
 
     @Test

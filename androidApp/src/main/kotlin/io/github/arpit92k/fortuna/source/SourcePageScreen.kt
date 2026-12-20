@@ -48,6 +48,7 @@ import io.github.arpit92k.fortuna.ui.ChartCardTitle
 import io.github.arpit92k.fortuna.ui.BackButton
 import io.github.arpit92k.fortuna.ui.IconTile
 import io.github.arpit92k.fortuna.ui.ReadableWidth
+import io.github.arpit92k.fortuna.ui.TagPills
 import io.github.arpit92k.fortuna.ui.ValueChart
 import io.github.arpit92k.fortuna.ui.formatPercent
 import io.github.arpit92k.fortuna.ui.gainColor
@@ -440,6 +441,7 @@ private fun HistoryItem(
                 )
             }
         }
+        if (row.tags.isNotEmpty()) TagPills(row.tags, modifier = Modifier.padding(top = 2.dp))
         row.note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         // Any value can go (UF-06); the screen says what happens to the one after it.
         if (canDelete) {

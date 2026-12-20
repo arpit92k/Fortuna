@@ -52,11 +52,15 @@ data class Snapshot(
     val value: Money,
     val amountAdded: Money,
     val note: String? = null,
+    val tags: List<String> = emptyList(),
 ) {
     init {
         require(amountAdded.currency == value.currency) {
             "A snapshot's value and amount added must be in one currency, not ${value.currency} and ${amountAdded.currency}"
         }
+        val clean = tags.map { it.trim().lowercase() }
+        require(clean.all { it.isNotEmpty() }) { "A snapshot tag cannot be blank" }
+        require(clean.size == clean.toSet().size) { "A snapshot cannot carry the same tag twice" }
     }
 }
 

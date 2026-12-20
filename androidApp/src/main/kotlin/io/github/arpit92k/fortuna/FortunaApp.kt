@@ -340,6 +340,9 @@ private fun UnlockedApp(core: Core, screens: Screens) {
                 onNote = screens.update::note,
                 onSave = screens.update::save,
                 onSkip = screens.update::skip,
+                availableTags = dataset?.tags.orEmpty(),
+                onToggleTag = screens.update::toggleTag,
+                onAddTag = screens.update::addTag,
                 onBack = tryLeave,
             )
         }
@@ -479,7 +482,13 @@ private fun UnlockedApp(core: Core, screens: Screens) {
             val source = valueEntrySourceOf(data, current.id, java.time.LocalDate.now().toKotlinLocalDate()) ?: return
             val snapshot = current.editing?.let { data.source(current.id)?.snapshots?.on(it) }
             LaunchedEffect(current) {
-                screens.valueEntry.open(source, current.editing, snapshot?.let { it.value to it.amountAdded }, snapshot?.note)
+                screens.valueEntry.open(
+                    source,
+                    current.editing,
+                    snapshot?.let { it.value to it.amountAdded },
+                    snapshot?.note,
+                    snapshot?.tags.orEmpty(),
+                )
             }
             val form by screens.valueEntry.form.collectAsState()
             ValueEntryScreen(
@@ -495,6 +504,9 @@ private fun UnlockedApp(core: Core, screens: Screens) {
                 onReplace = { screens.valueEntry.save(source, current.editing, replace = true) { navigator.back() } },
                 onKeep = screens.valueEntry::keepExisting,
                 onNextAdded = screens.valueEntry::nextAdded,
+                availableTags = data.tags,
+                onToggleTag = screens.valueEntry::toggleTag,
+                onAddTag = screens.valueEntry::addTag,
                 onBack = tryLeave,
             )
         }

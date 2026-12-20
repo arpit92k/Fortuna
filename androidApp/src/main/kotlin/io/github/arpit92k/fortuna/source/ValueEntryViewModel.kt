@@ -35,6 +35,7 @@ data class ValueEntryForm(
     /** For a new value, null means today. For a correction, the date being corrected, which cannot change. */
     val date: LocalDate? = null,
     val note: String = "",
+    val tags: List<String> = emptyList(),
     val problem: ValueEntryProblem? = null,
     val saving: Boolean = false,
     /** The date already has a value; the screen asks before replacing it. */
@@ -113,7 +114,13 @@ class ValueEntryViewModel(private val core: Core, private val locale: () -> Loca
     val hasChanges: Boolean
         get() = mutableForm.value.copy(problem = null, saving = false, confirmReplace = false, adjustment = null, nextAdded = "") != opened
 
-    fun open(source: ValueEntrySource, editing: LocalDate?, existing: Pair<Money, Money>?, note: String?) {
+    fun open(
+        source: ValueEntrySource,
+        editing: LocalDate?,
+        existing: Pair<Money, Money>?,
+        note: String?,
+        tags: List<String> = emptyList(),
+    ) {
         if (openFor == source.id to editing) return
         openFor = source.id to editing
         mutableForm.value = if (editing != null && existing != null) {
@@ -123,6 +130,7 @@ class ValueEntryViewModel(private val core: Core, private val locale: () -> Loca
                 added = if (added.minorUnits == 0L) "" else typedText(added),
                 date = editing,
                 note = note.orEmpty(),
+                tags = tags,
             )
         } else {
             ValueEntryForm()
@@ -144,6 +152,20 @@ class ValueEntryViewModel(private val core: Core, private val locale: () -> Loca
     fun date(date: LocalDate?) = edit { it.copy(date = date) }
 
     fun note(text: String) = edit { it.copy(note = text) }
+
+    fun toggleTag(tag: String) = edit { form ->
+        val exists = form.tags.any { it.equals(tag, ignoreCase = true) }
+        val next = if (exists) form.tags.filterNot { it.equals(tag, ignoreCase = true) } else form.tags + tag
+        form.copy(tags = next)
+    }
+
+    fun addTag(tag: String) {
+        val clean = tag.trim()
+        if (clean.isEmpty()) return
+        edit { form ->
+            if (form.tags.any { it.equals(clean, ignoreCase = true) }) form else form.copy(tags = form.tags + clean)
+        }
+    }
 
     /** The later value's amount added, changed from what the app proposed. */
     fun nextAdded(text: String) = mutableForm.update { if (it.saving) it else it.copy(nextAdded = text, problem = null) }
@@ -204,11 +226,11 @@ class ValueEntryViewModel(private val core: Core, private val locale: () -> Loca
             val result = core.run {
                 record { data, today ->
                     when {
-                        editing != null -> data.editSnapshot(source.id, editing, value, added, note = form.note)
+                        editing != null -> data.editSnapshot(source.id, editing, value, added, note = form.note, tags = form.tags)
                         // Replacing a value before the latest is a correction of it.
-                        existing && date < source.latest -> data.editSnapshot(source.id, date, value, added, note = form.note)
-                        inserting -> data.insertSnapshot(source.id, date, value, added, today, note = form.note, nextAmountAdded = nextAdded)
-                        else -> data.addSnapshot(source.id, date, value, added, today, note = form.note)
+                        existing && date < source.latest -> data.editSnapshot(source.id, date, value, added, note = form.note, tags = form.tags)
+                        inserting -> data.insertSnapshot(source.id, date, value, added, today, note = form.note, nextAmountAdded = nextAdded, tags = form.tags)
+                        else -> data.addSnapshot(source.id, date, value, added, today, note = form.note, tags = form.tags)
                     }
                 }
             }

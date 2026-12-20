@@ -20,6 +20,7 @@ import io.github.arpit92k.fortuna.R
 import io.github.arpit92k.fortuna.setup.Problem
 import io.github.arpit92k.fortuna.ui.AdaptiveScreen
 import io.github.arpit92k.fortuna.ui.DateButton
+import io.github.arpit92k.fortuna.ui.TagPicker
 import io.github.arpit92k.fortuna.ui.formatDate
 import io.github.arpit92k.fortuna.ui.change
 import io.github.arpit92k.fortuna.core.recording.NextAdjustment
@@ -46,6 +47,9 @@ fun ValueEntryScreen(
     onReplace: () -> Unit,
     onKeep: () -> Unit,
     onNextAdded: (String) -> Unit = {},
+    availableTags: List<String> = emptyList(),
+    onToggleTag: (String) -> Unit = {},
+    onAddTag: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
 ) {
     val date = editing ?: form.date ?: source.today
@@ -118,6 +122,13 @@ fun ValueEntryScreen(
                     enabled = !form.saving,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth().testTag("value-note"),
+                )
+                TagPicker(
+                    availableTags = availableTags,
+                    selectedTags = form.tags,
+                    onToggleTag = onToggleTag,
+                    onAddTag = onAddTag,
+                    enabled = !form.saving,
                 )
                 form.adjustment?.let { NextAdjustmentField(it, form.nextAdded, source.liability, onNextAdded, enabled = !form.saving) }
                 form.problem?.let { Problem(stringResource(it.message())) }
