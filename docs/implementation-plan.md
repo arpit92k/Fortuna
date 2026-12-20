@@ -525,6 +525,7 @@ Two features from the roadmap are already in the MVP: the change breakdown for a
 ### Step 32: change the base currency (UF-09)
 
 - **Builds:** a choice in S-16 to change the base currency. Every figure that depends on it is recalculated from the stored rates. Where a rate is missing, the app asks for it first.
+  - **Built:** the core's `crossRate`, `planBaseCurrencyChange` and `changeBaseCurrency`. Rates between the old and new base move across as typed without rounding, other foreign currencies get derived cross-rates on every date where both rates exist, and anything still missing on or before an account's opening date is asked of the user before saving in one atomic change. S-16 shows the main currency at the top with "Change main currency", opens the currency picker, prompts for any missing rates with the rate dialog, and updates the dashboard, charts and source pages to the new main currency.
 - **Done when:** after a change, the dashboard, charts and source pages show the new base currency, and changing back gives the figures as before.
 
 ### Step 33: tags and chart markers

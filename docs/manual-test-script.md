@@ -65,9 +65,10 @@ Run the sections in order: each starts where the one before left off. Tick a lin
 
 ## 6. Currencies and rates (UF-09)
 
-- [ ] Settings, then Currencies and rates, lists the foreign currency, its accounts and its rates, newest first.
+- [ ] Settings, then Currencies and rates, lists the main currency at the top, then each foreign currency, its accounts and its rates, newest first.
 - [ ] Add a rate for a past date, and correct one.
 - [ ] Deleting the only rate on or before an account's opening value is refused in a pop-up that says why.
+- [ ] "Change main currency" lets you pick another currency, asks for any rate needed to cover earlier history before changing, and recalculates the dashboard, charts and source pages in the new currency. Changing back gives the figures as before.
 
 ## 7. Hide amounts (UF-19)
 

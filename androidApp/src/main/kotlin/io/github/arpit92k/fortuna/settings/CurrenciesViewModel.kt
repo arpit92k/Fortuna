@@ -8,9 +8,12 @@ import io.github.arpit92k.fortuna.core.domain.Dataset
 import io.github.arpit92k.fortuna.core.domain.Status
 import io.github.arpit92k.fortuna.core.money.Currency
 import io.github.arpit92k.fortuna.core.rates.Rate
+import io.github.arpit92k.fortuna.core.recording.BaseCurrencyChangePlan
 import io.github.arpit92k.fortuna.core.recording.RecordingError
 import io.github.arpit92k.fortuna.core.recording.RecordingResult
+import io.github.arpit92k.fortuna.core.recording.changeBaseCurrency
 import io.github.arpit92k.fortuna.core.recording.deleteRate
+import io.github.arpit92k.fortuna.core.recording.planBaseCurrencyChange
 import io.github.arpit92k.fortuna.core.recording.recordRate
 import io.github.arpit92k.fortuna.core.session.SessionState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +41,15 @@ sealed interface RateActionProblem {
     data object NotSaved : RateActionProblem
 }
 
+/** An in-progress change of the base currency (UF-09, step 32). */
+data class BaseCurrencyChangeUi(
+    val plan: BaseCurrencyChangePlan,
+    val rates: Map<Currency, Rate> = emptyMap(),
+    val working: Boolean = false,
+) {
+    val ready: Boolean get() = plan.ratesNeeded.keys.all { it in rates }
+}
+
 /** S-16. */
 data class CurrenciesUi(
     val base: Currency,
@@ -45,6 +57,8 @@ data class CurrenciesUi(
     val problem: RateActionProblem? = null,
     /** The rate being asked about before it is deleted. */
     val deleting: RateToDelete? = null,
+    /** The base currency change being prepared or confirmed, if any. */
+    val changingBase: BaseCurrencyChangeUi? = null,
 )
 
 data class RateToDelete(val currency: Currency, val date: LocalDate)
@@ -77,7 +91,11 @@ class CurrenciesViewModel(private val core: Core) : ViewModel() {
                 .collect { data ->
                     val base = data?.baseCurrency
                     mutableUi.update { old ->
-                        if (data == null || base == null) null else CurrenciesUi(base, currenciesOf(data), old?.problem, old?.deleting)
+                        if (data == null || base == null) {
+                            null
+                        } else {
+                            CurrenciesUi(base, currenciesOf(data), old?.problem, old?.deleting, old?.changingBase)
+                        }
                     }
                 }
         }
@@ -115,6 +133,46 @@ class CurrenciesViewModel(private val core: Core) : ViewModel() {
     }
 
     fun cancelDelete() = mutableUi.update { it?.copy(deleting = null) }
+
+    /** Plans a change of the main currency to [newBase], asking for any missing rates first (UF-09). */
+    fun beginBaseChange(newBase: Currency) {
+        val current = mutableUi.value ?: return
+        if (newBase == current.base) return
+        viewModelScope.launch {
+            val plan = core.run { read { data, _ -> data.planBaseCurrencyChange(newBase) } }
+            mutableUi.update {
+                it?.copy(problem = null, deleting = null, changingBase = BaseCurrencyChangeUi(plan))
+            }
+        }
+    }
+
+    /** Records a missing [rate] supplied for [currency] during an in-progress base currency change. */
+    fun baseChangeRate(currency: Currency, rate: Rate) {
+        mutableUi.update { ui ->
+            val changing = ui?.changingBase ?: return@update ui
+            ui.copy(changingBase = changing.copy(rates = changing.rates + (currency to rate)))
+        }
+    }
+
+    /** Applies the planned base currency change in one atomic update. */
+    fun confirmBaseChange() {
+        val changing = mutableUi.value?.changingBase ?: return
+        if (!changing.ready || changing.working) return
+        mutableUi.update { it?.copy(changingBase = changing.copy(working = true)) }
+        viewModelScope.launch {
+            val result = core.run {
+                record { data, today -> data.changeBaseCurrency(changing.plan.newBase, changing.rates, today) }
+            }
+            if (result is RecordingResult.Success) {
+                mutableUi.update { it?.copy(changingBase = null, problem = null) }
+            } else {
+                mutableUi.update { it?.copy(changingBase = null) }
+                report(result)
+            }
+        }
+    }
+
+    fun cancelBaseChange() = mutableUi.update { it?.copy(changingBase = null) }
 
     /** Says why, if [result] refused a delete because an account's opening value needs the rate. */
     private suspend fun refusedAsNeeded(result: RecordingResult): Boolean {

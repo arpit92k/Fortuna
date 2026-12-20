@@ -176,12 +176,23 @@ class DashboardViewModel(
 
     // Remembered between launches, as hiding amounts is.
     private val shownIn = MutableStateFlow(preferences?.dashboardCurrency?.let { Currency.forCode(it) })
+    private var lastBase: Currency? = null
 
     init {
         viewModelScope.launch {
             // Both: setup writes the dataset a moment before the app is unlocked.
             combine(core.state, core.dataset, shownIn, hideZero) { state, data, currency, zero ->
-                Triple(state == SessionState.Unlocked && data != null, currency, zero)
+                val base = data?.baseCurrency
+                val baseChanged = base != null && lastBase != null && base != lastBase
+                if (base != null) lastBase = base
+                val effective = if (baseChanged) {
+                    preferences?.dashboardCurrency = null
+                    shownIn.value = null
+                    null
+                } else {
+                    currency
+                }
+                Triple(state == SessionState.Unlocked && data != null, effective, zero)
             }.collect { (open, currency, zero) ->
                 mutableUi.value = if (open) figures(currency, zero) else null
             }
