@@ -146,6 +146,7 @@ The future plans add screens or extend existing ones. They are listed here so th
 | Base-currency view of a source | A switch on S-10 |
 | Out-of-date markers | Markers on S-09; an update frequency field on S-11 |
 | Import from a spreadsheet | A new screen under S-15, also offered on the empty dashboard |
+| AI agent file handoff (UF-20) | A new screen under S-15 (export structure-only or full JSON; pick or receive a shared change-request file with a preview and confirm step) |
 | Unencrypted export | An action on S-17 |
 | Security settings | A new screen under S-15 |
 | Change base currency | An action on S-16 |

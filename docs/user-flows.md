@@ -29,6 +29,7 @@ There is one kind of user: the owner of the device, tracking their own wealth.
 | [UF-17](#uf-17-share-a-picture-of-a-screen) | Share a picture of a screen | Occasionally | Future |
 | [UF-18](#uf-18-report-a-bug) | Report a bug | Rarely | MVP |
 | [UF-19](#uf-19-hide-amounts) | Hide amounts | Occasionally | MVP |
+| [UF-20](#uf-20-work-with-an-ai-agent) | Work with an AI agent | Occasionally | Future |
 
 The release column shows where each flow falls in the [roadmap](roadmap.md), which also says which parts of a "basic" flow come later.
 
@@ -387,6 +388,32 @@ Rules:
 - Dates, source names and category names stay. The preview shows exactly what will be shared, so the user sees anything they would rather not post before sending.
 - The app makes the picture itself, so sharing works although the app blocks ordinary screenshots. The picture holds only what the preview shows, never the app's data.
 - The picture goes to the app the user picks; Fortuna itself still never uses the network. It is a temporary file, removed afterwards.
+
+### UF-20 Work with an AI agent
+
+As a user who uses an AI assistant to read statements or analyse my finances, I want a safe, structured way to hand context to an AI agent and bring its proposed updates back into Fortuna, without giving the agent access to my PIN, recovery phrase or encrypted store.
+
+Steps (reading or preparing updates):
+
+1. From Settings, the user opens AI assistant handoff.
+2. To help an agent prepare updates without revealing wealth, the user exports a structure-only file (account names, categories, currencies, tags and last-updated dates; zero amounts).
+3. To let an agent analyse figures, the user exports a full JSON copy; the app warns that the file is unencrypted and leaves Fortuna's protection.
+
+Steps (adding or updating data from an agent):
+
+1. Outside Fortuna, an AI agent generates a Fortuna change-request file (new accounts, values, deposits, exchange rates, notes, tags, closures or categories).
+2. The user either shares or opens that file directly with Fortuna, or picks it from the AI assistant handoff screen.
+3. If Fortuna is locked, the user unlocks it first.
+4. Fortuna validates every item against the recording rules and shows a full preview of what will change, any conflicts with dates that already have a value, and any missing exchange rates.
+5. The user resolves conflicts or missing rates and confirms. Everything is applied in one change, and Fortuna reminds the user to delete the unprotected file.
+
+Rules:
+
+- The structure-only export never contains any monetary amount or rate figure.
+- Nothing is read from or written to the store while the app is locked.
+- Nothing is written until the user reviews the preview and confirms.
+- A change-request file either passes every rule and applies completely, or refuses with every problem named by item and changes nothing.
+- Fortuna still never uses the network; files move only where the user chooses.
 
 ## Support
 
