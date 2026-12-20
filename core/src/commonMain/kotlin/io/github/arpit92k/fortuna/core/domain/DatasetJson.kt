@@ -30,8 +30,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * "0.75", so they stay exact and readable. Dates are ISO calendar dates.
  */
 object DatasetJson {
-    /** The version this code writes, and the only one it reads so far. */
-    const val FORMAT_VERSION: Int = 1
+    /** The version this code writes. Older versions back to 1 are still read. */
+    const val FORMAT_VERSION: Int = 2
 
     @OptIn(ExperimentalSerializationApi::class)
     private val json = Json {
@@ -40,10 +40,10 @@ object DatasetJson {
     }
 
     /** The dataset as JSON text in the current format version. */
-    fun encode(dataset: Dataset): String = json.encodeToString(DatasetV1.serializer(), dataset.toV1())
+    fun encode(dataset: Dataset): String = json.encodeToString(DatasetV2.serializer(), dataset.toV2())
 
     /**
-     * Reads a dataset from JSON text.
+     * Reads a dataset from JSON text, in any supported format version.
      *
      * @throws UnsupportedFormatVersionException if the file is of a version this code does not read.
      * @throws DatasetFormatException if the text is not a well-formed dataset.
@@ -56,17 +56,28 @@ object DatasetJson {
         }
         val version = root["formatVersion"]?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }
             ?: throw DatasetFormatException("The file has no format version")
-        if (version != FORMAT_VERSION) throw UnsupportedFormatVersionException(version)
+        return when (version) {
+            1 -> decodeVersion(root, 1, DatasetV1.serializer()) { it.toDataset() }
+            2 -> decodeVersion(root, 2, DatasetV2.serializer()) { it.toDataset() }
+            else -> throw UnsupportedFormatVersionException(version)
+        }
+    }
 
+    private fun <T> decodeVersion(
+        root: kotlinx.serialization.json.JsonObject,
+        version: Int,
+        serializer: kotlinx.serialization.KSerializer<T>,
+        convert: (T) -> Dataset,
+    ): Dataset {
         val file = try {
-            json.decodeFromJsonElement(DatasetV1.serializer(), root)
+            json.decodeFromJsonElement(serializer, root)
         } catch (e: SerializationException) {
-            throw DatasetFormatException("The file does not match format version $FORMAT_VERSION: ${e.message}", e)
+            throw DatasetFormatException("The file does not match format version $version: ${e.message}", e)
         } catch (e: IllegalArgumentException) {
-            throw DatasetFormatException("The file does not match format version $FORMAT_VERSION: ${e.message}", e)
+            throw DatasetFormatException("The file does not match format version $version: ${e.message}", e)
         }
         return try {
-            file.toDataset()
+            convert(file)
         } catch (e: IllegalArgumentException) {
             throw DatasetFormatException(e.message ?: "The file breaks a rule of the domain model", e)
         }
@@ -78,7 +89,7 @@ open class DatasetFormatException(message: String, cause: Throwable? = null) : E
 
 /** The file is of a format version this code does not read, perhaps written by a newer app. */
 class UnsupportedFormatVersionException(val version: Int) :
-    DatasetFormatException("Format version $version is not supported; this app reads version ${DatasetJson.FORMAT_VERSION}")
+    DatasetFormatException("Format version $version is not supported; this app reads versions 1 to ${DatasetJson.FORMAT_VERSION}")
 
 // ---- Format version 1. Once released, these classes must never change. ----
 
@@ -149,15 +160,53 @@ private enum class FrequencyV1 {
     @SerialName("yearly") YEARLY,
 }
 
-// ---- Domain to version 1 ----
+// ---- Format version 2: adds user tags and tags on snapshots (step 33). ----
 
-private fun Dataset.toV1() = DatasetV1(
+@Serializable
+private class DatasetV2(
+    val formatVersion: Int,
+    val baseCurrency: String?,
+    val nextId: Long,
+    val categories: List<CategoryV1>,
+    val sources: List<SourceV2>,
+    val rates: List<RateHistoryV1>,
+    val settings: SettingsV1,
+    /** Optional: absent when the user has no saved tags. */
+    val tags: List<String>? = null,
+)
+
+@Serializable
+private class SourceV2(
+    val id: Long,
+    val name: String,
+    val category: Long,
+    val currency: String,
+    val updateFrequency: FrequencyV1,
+    val status: StatusV1,
+    val note: String?,
+    val openingPrincipal: String?,
+    val snapshots: List<SnapshotV2>,
+)
+
+@Serializable
+private class SnapshotV2(
+    val date: String,
+    val value: String,
+    val amountAdded: String,
+    val note: String?,
+    /** Optional: absent when the snapshot carries no tags. */
+    val tags: List<String>? = null,
+)
+
+// ---- Domain to version 2 ----
+
+private fun Dataset.toV2() = DatasetV2(
     formatVersion = DatasetJson.FORMAT_VERSION,
     baseCurrency = baseCurrency?.code,
     nextId = nextId,
     categories = categories.map { CategoryV1(it.id.value, it.name, it.kind.toV1(), it.status.toV1()) },
     sources = sources.map { source ->
-        SourceV1(
+        SourceV2(
             id = source.id.value,
             name = source.name,
             category = source.categoryId.value,
@@ -167,7 +216,13 @@ private fun Dataset.toV1() = DatasetV1(
             note = source.note,
             openingPrincipal = source.openingPrincipal?.toDecimalText(),
             snapshots = source.snapshots.map { (date, snapshot) ->
-                SnapshotV1(date.toString(), snapshot.value.toDecimalText(), snapshot.amountAdded.toDecimalText(), snapshot.note)
+                SnapshotV2(
+                    date.toString(),
+                    snapshot.value.toDecimalText(),
+                    snapshot.amountAdded.toDecimalText(),
+                    snapshot.note,
+                    snapshot.tags.takeIf { it.isNotEmpty() },
+                )
             },
         )
     },
@@ -183,6 +238,7 @@ private fun Dataset.toV1() = DatasetV1(
         lastBackupRevision = settings.lastBackupRevision,
         lastBackup = settings.lastBackup?.toString(),
     ),
+    tags = tags.takeIf { it.isNotEmpty() },
 )
 
 private fun CategoryKind.toV1() = when (this) {
@@ -201,6 +257,53 @@ private fun UpdateFrequency.toV1() = when (this) {
     UpdateFrequency.QUARTERLY -> FrequencyV1.QUARTERLY
     UpdateFrequency.HALF_YEARLY -> FrequencyV1.HALF_YEARLY
     UpdateFrequency.YEARLY -> FrequencyV1.YEARLY
+}
+
+// ---- Version 2 to domain ----
+
+private fun DatasetV2.toDataset() = Dataset(
+    baseCurrency = baseCurrency?.let(::parseCurrency),
+    categories = categories.map { Category(CategoryId(it.id), it.name, it.kind.toDomain(), it.status.toDomain()) },
+    sources = sources.map { it.toDomain() },
+    rates = rates.associate { history ->
+        val currency = parseCurrency(history.currency)
+        currency to datedValues("rates of ${currency.code}", history.history) { entry ->
+            Dated(parseDate(entry.date), parseRate(entry))
+        }
+    }.also { require(it.size == rates.size) { "A currency's rates appear twice" } },
+    settings = Settings(
+        defaultUpdateFrequency = settings.defaultUpdateFrequency.toDomain(),
+        revision = settings.revision,
+        lastBackupRevision = settings.lastBackupRevision,
+        lastBackup = settings.lastBackup?.let(::parseDate),
+    ),
+    nextId = nextId,
+    tags = tags.orEmpty(),
+)
+
+private fun SourceV2.toDomain(): Source {
+    val sourceCurrency = parseCurrency(currency)
+    return Source(
+        id = SourceId(id),
+        name = name,
+        categoryId = CategoryId(category),
+        currency = sourceCurrency,
+        updateFrequency = updateFrequency.toDomain(),
+        snapshots = datedValues("snapshots of source $id", snapshots) { entry ->
+            Dated(
+                parseDate(entry.date),
+                Snapshot(
+                    parseMoney(entry.value, sourceCurrency),
+                    parseMoney(entry.amountAdded, sourceCurrency),
+                    entry.note,
+                    entry.tags.orEmpty(),
+                ),
+            )
+        },
+        note = note,
+        openingPrincipal = openingPrincipal?.let { parseMoney(it, sourceCurrency) },
+        status = status.toDomain(),
+    )
 }
 
 // ---- Version 1 to domain. Any problem throws IllegalArgumentException. ----

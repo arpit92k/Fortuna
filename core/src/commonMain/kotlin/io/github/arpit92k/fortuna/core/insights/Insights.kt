@@ -68,6 +68,7 @@ data class HistoryEntry(
     val amountAdded: Money?,
     /** The change not explained by the amount added. */
     val growth: Money?,
+    val tags: List<String> = emptyList(),
 )
 
 /**
@@ -154,13 +155,13 @@ fun Dataset.history(id: SourceId): SourceHistory {
         val before = previous
         previous = snapshot.value
         if (before == null) {
-            HistoryEntry(date, snapshot.value, snapshot.note, change = null, amountAdded = null, growth = null)
+            HistoryEntry(date, snapshot.value, snapshot.note, change = null, amountAdded = null, growth = null, tags = snapshot.tags)
         } else {
             val change = snapshot.value - before
             val growth = change - snapshot.amountAdded
             totalAdded += snapshot.amountAdded
             totalGrowth += growth
-            HistoryEntry(date, snapshot.value, snapshot.note, change, snapshot.amountAdded, growth)
+            HistoryEntry(date, snapshot.value, snapshot.note, change, snapshot.amountAdded, growth, tags = snapshot.tags)
         }
     }
     val openingGain = source.snapshots.earliest()?.let { it.value.value - source.openingPutIn!! } ?: zero

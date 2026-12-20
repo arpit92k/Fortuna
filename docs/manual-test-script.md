@@ -43,7 +43,7 @@ Run the sections in order: each starts where the one before left off. Tick a lin
 
 ## 4. Update a single source and correct it (UF-05, UF-06)
 
-- [ ] On a source page, add a value with a deposit and a note. The history shows the change, the net deposits and the growth.
+- [ ] On a source page, add a value with a deposit, a tag (e.g. "Bonus") and a note. The tag stays in your list on the next entry, shows as a pill in history, and marks that point on both the source chart and the dashboard net worth chart; pressing the marker shows the tag and note.
 - [ ] Tap an older value and correct it. Delete the latest value: it asks first, and the one before becomes the latest.
 - [ ] Add a value dated between two others: before saving, it shows the later value's amount added, which can be changed. After saving, the history and chart include it.
 - [ ] Delete a value in the middle: the confirmation says what the next value's amount added becomes. Delete the opening value: the next becomes the opening value, and "Since the start" is unchanged.

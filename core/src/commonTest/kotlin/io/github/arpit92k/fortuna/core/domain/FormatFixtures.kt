@@ -125,4 +125,39 @@ object FormatFixtures {
   }
 }
 """
+
+    /**
+     * Format version 2 (plan step 33): adds the user's tag list and tags on
+     * snapshots, while keeping every version 1 field unchanged.
+     */
+    const val DATASET_V2: String = """
+{
+  "formatVersion": 2,
+  "baseCurrency": "GBP",
+  "nextId": 7,
+  "categories": [
+    { "id": 1, "name": "Cash", "kind": "asset", "status": "active" },
+    { "id": 2, "name": "Investments", "kind": "asset", "status": "active" },
+    { "id": 3, "name": "Property", "kind": "asset", "status": "active" },
+    { "id": 4, "name": "Pension", "kind": "asset", "status": "active" },
+    { "id": 5, "name": "Debt", "kind": "liability", "status": "active" }
+  ],
+  "sources": [
+    {
+      "id": 6, "name": "Current account", "category": 1, "currency": "GBP",
+      "updateFrequency": "monthly", "status": "active",
+      "snapshots": [
+        { "date": "2026-01-31", "value": "2500.00", "amountAdded": "0.00" },
+        { "date": "2026-04-30", "value": "6100.00", "amountAdded": "3500.00", "note": "Annual bonus", "tags": ["Bonus"] }
+      ]
+    }
+  ],
+  "rates": [],
+  "settings": {
+    "defaultUpdateFrequency": "monthly",
+    "revision": 2
+  },
+  "tags": ["Bonus", "House sale"]
+}
+"""
 }

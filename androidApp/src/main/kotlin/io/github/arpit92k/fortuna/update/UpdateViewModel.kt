@@ -64,6 +64,7 @@ data class StepForm(
     /** Decided: optional; blank counts as nothing added. */
     val added: String = "",
     val note: String = "",
+    val tags: List<String> = emptyList(),
     val problem: ValueEntryProblem? = null,
     val saving: Boolean = false,
 )
@@ -189,6 +190,20 @@ class UpdateViewModel(
 
     fun note(text: String) = edit { it.copy(note = text) }
 
+    fun toggleTag(tag: String) = edit { form ->
+        val exists = form.tags.any { it.equals(tag, ignoreCase = true) }
+        val next = if (exists) form.tags.filterNot { it.equals(tag, ignoreCase = true) } else form.tags + tag
+        form.copy(tags = next)
+    }
+
+    fun addTag(tag: String) {
+        val clean = tag.trim()
+        if (clean.isEmpty()) return
+        edit { form ->
+            if (form.tags.any { it.equals(clean, ignoreCase = true) }) form else form.copy(tags = form.tags + clean)
+        }
+    }
+
     /** Moves on without recording anything for the current source. */
     fun skip() {
         val ui = mutableUi.value
@@ -220,7 +235,7 @@ class UpdateViewModel(
         mutableUi.value = ui.copy(form = form.copy(saving = true, problem = null))
         viewModelScope.launch {
             val result = core.run {
-                record { data, today -> data.addSnapshot(current.id, plan.date, value, added, today, note = form.note) }
+                record { data, today -> data.addSnapshot(current.id, plan.date, value, added, today, note = form.note, tags = form.tags) }
             }
             when (result) {
                 // The saved source now has a value on the date, so the queue moves past it.
@@ -234,7 +249,9 @@ class UpdateViewModel(
 
     /** Whether something has been typed for the current source and not yet saved, so leaving asks first. */
     val hasInput: Boolean
-        get() = mutableUi.value.let { ui -> ui.started && listOf(ui.form.value, ui.form.added, ui.form.note).any { it.isNotBlank() } }
+        get() = mutableUi.value.let { ui ->
+            ui.started && (listOf(ui.form.value, ui.form.added, ui.form.note).any { it.isNotBlank() } || ui.form.tags.isNotEmpty())
+        }
 
     /**
      * Leaves the walk for S-13, keeping the date. What was entered is saved;

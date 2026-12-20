@@ -445,7 +445,14 @@
     <string name="dashboard_gain_since_start">Since the start</string>
     <string name="chart_value">Value</string>
     <string name="chart_invested">Net deposits</string>
+    <string name="chart_marked">Tags &amp; notes</string>
+    <string name="chart_marked_title">Marked on this chart</string>
     <string name="chart_gain">gain %1$s</string>
+
+    <!-- Tags on values (step 33) -->
+    <string name="tags_label">Tags (optional)</string>
+    <string name="tags_placeholder">Add a tag, e.g. Bonus, House sale</string>
+    <string name="tags_add">Add</string>
 
     <!-- A gain or loss made before an account is added -->
     <string name="add_source_opening_gain">Gain or loss so far (%1$s, optional)</string>

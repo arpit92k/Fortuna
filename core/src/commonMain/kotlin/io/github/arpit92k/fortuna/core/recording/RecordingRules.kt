@@ -149,6 +149,7 @@ fun Dataset.closeSource(
     today: LocalDate,
     amountAdded: Money? = null,
     note: String? = null,
+    tags: List<String> = emptyList(),
 ): RecordingResult {
     val source = source(id) ?: return fail(NoSuchSource(id))
     if (source.status != Status.ACTIVE) return fail(SourceArchived(id))
@@ -157,8 +158,12 @@ fun Dataset.closeSource(
     val latest = source.snapshots.latest()!!
     if (date <= latest.date) return fail(CloseNotAfterLatest(latest.date))
     val moved = amountAdded ?: -latest.value.value
-    val closing = Snapshot(Money(0, source.currency), moved, clean(note))
-    return ok(replaceSource(source.copy(snapshots = source.snapshots.with(date, closing), status = Status.ARCHIVED)))
+    val cleanedTags = cleanTags(tags)
+    val closing = Snapshot(Money(0, source.currency), moved, clean(note), cleanedTags)
+    return ok(
+        replaceSource(source.copy(snapshots = source.snapshots.with(date, closing), status = Status.ARCHIVED))
+            .withKnownTags(cleanedTags),
+    )
 }
 
 /**
@@ -256,6 +261,7 @@ fun Dataset.addSnapshot(
     amountAdded: Money,
     today: LocalDate,
     note: String? = null,
+    tags: List<String> = emptyList(),
 ): RecordingResult {
     val source = source(id) ?: return fail(NoSuchSource(id))
     if (source.status != Status.ACTIVE) return fail(SourceArchived(id))
@@ -267,7 +273,11 @@ fun Dataset.addSnapshot(
     if (date == source.snapshots.earliest()!!.date && amountAdded.minorUnits != 0L) {
         return fail(OpeningBalanceHasNoAmountAdded)
     }
-    return ok(replaceSource(source.copy(snapshots = source.snapshots.with(date, Snapshot(value, amountAdded, clean(note))))))
+    val cleanedTags = cleanTags(tags)
+    return ok(
+        replaceSource(source.copy(snapshots = source.snapshots.with(date, Snapshot(value, amountAdded, clean(note), cleanedTags))))
+            .withKnownTags(cleanedTags),
+    )
 }
 
 /**
@@ -280,6 +290,7 @@ fun Dataset.editSnapshot(
     value: Money,
     amountAdded: Money,
     note: String? = null,
+    tags: List<String> = emptyList(),
 ): RecordingResult {
     val source = source(id) ?: return fail(NoSuchSource(id))
     if (source.status != Status.ACTIVE) return fail(SourceArchived(id))
@@ -288,7 +299,11 @@ fun Dataset.editSnapshot(
     if (date == source.snapshots.earliest()!!.date && amountAdded.minorUnits != 0L) {
         return fail(OpeningBalanceHasNoAmountAdded)
     }
-    return ok(replaceSource(source.copy(snapshots = source.snapshots.with(date, Snapshot(value, amountAdded, clean(note))))))
+    val cleanedTags = cleanTags(tags)
+    return ok(
+        replaceSource(source.copy(snapshots = source.snapshots.with(date, Snapshot(value, amountAdded, clean(note), cleanedTags))))
+            .withKnownTags(cleanedTags),
+    )
 }
 
 // ---- Backfilling (UF-06) ----
@@ -340,6 +355,7 @@ fun Dataset.insertSnapshot(
     today: LocalDate,
     note: String? = null,
     nextAmountAdded: Money? = null,
+    tags: List<String> = emptyList(),
 ): RecordingResult {
     val source = source(id) ?: return fail(NoSuchSource(id))
     if (source.status != Status.ACTIVE) return fail(SourceArchived(id))
@@ -356,7 +372,8 @@ fun Dataset.insertSnapshot(
             return fail(RateNeeded(source.currency, date))
         }
     }
-    var snapshots = source.snapshots.with(date, Snapshot(value, amountAdded, clean(note)))
+    val cleanedTags = cleanTags(tags)
+    var snapshots = source.snapshots.with(date, Snapshot(value, amountAdded, clean(note), cleanedTags))
     val adjustment = insertAdjustment(id, date, value, amountAdded)
     if (adjustment != null) {
         val next = source.snapshots.on(adjustment.date)!!
@@ -364,7 +381,7 @@ fun Dataset.insertSnapshot(
     }
     // A new opening value is all put in; what the old one had gained is now in the period after it.
     val changed = if (becomesOpening) source.copy(snapshots = snapshots, openingPrincipal = null) else source.copy(snapshots = snapshots)
-    return ok(replaceSource(changed))
+    return ok(replaceSource(changed).withKnownTags(cleanedTags))
 }
 
 /**
@@ -452,7 +469,44 @@ fun Dataset.deleteRate(currency: Currency, date: LocalDate): RecordingResult {
     return ok(copy(rates = if (remaining.isEmpty()) rates - currency else rates + (currency to remaining)))
 }
 
+// ---- Tags (step 33) ----
+
+/** Adds [name] to the user's own list of tags. Names are unique ignoring case. */
+fun Dataset.addTag(name: String): RecordingResult {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty()) return fail(EmptyName)
+    if (tags.any { it.equals(cleanName, ignoreCase = true) }) return fail(NameInUse(cleanName))
+    return ok(copy(tags = tags + cleanName))
+}
+
+/** Removes [name] from the user's list of tags offered on new values. Existing snapshots keep theirs. */
+fun Dataset.removeTag(name: String): RecordingResult {
+    val cleanName = name.trim()
+    return ok(copy(tags = tags.filterNot { it.equals(cleanName, ignoreCase = true) }))
+}
+
 // ---- Helpers ----
+
+private fun Dataset.cleanTags(raw: List<String>): List<String> {
+    val seen = mutableSetOf<String>()
+    val out = mutableListOf<String>()
+    for (entry in raw) {
+        val trimmed = entry.trim()
+        if (trimmed.isEmpty()) continue
+        val key = trimmed.lowercase()
+        if (!seen.add(key)) continue
+        // Match existing spelling in the user's tag list when already known.
+        out += tags.firstOrNull { it.equals(trimmed, ignoreCase = true) } ?: trimmed
+    }
+    return out
+}
+
+private fun Dataset.withKnownTags(used: List<String>): Dataset {
+    if (used.isEmpty()) return this
+    val known = tags.map { it.lowercase() }.toMutableSet()
+    val added = used.filter { known.add(it.lowercase()) }
+    return if (added.isEmpty()) this else copy(tags = tags + added)
+}
 
 private fun ok(dataset: Dataset) = RecordingResult.Success(dataset)
 

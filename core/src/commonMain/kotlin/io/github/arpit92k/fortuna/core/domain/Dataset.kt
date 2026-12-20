@@ -29,6 +29,8 @@ data class Dataset(
     val settings: Settings,
     /** The next id to give a new category or source. Ids are never reused. */
     val nextId: Long,
+    /** The user's own list of tags offered when recording or editing a value (step 33). */
+    val tags: List<String> = emptyList(),
 ) {
     init {
         val categoryIds = categories.map { it.id }
@@ -54,6 +56,9 @@ data class Dataset(
                 }
             }
         }
+        val cleanTags = tags.map { it.trim().lowercase() }
+        require(cleanTags.all { it.isNotEmpty() }) { "A tag cannot be blank" }
+        require(cleanTags.size == cleanTags.toSet().size) { "Two tags share a name" }
     }
 
     /** The category with this id, or null if there is none. */

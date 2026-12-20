@@ -15,10 +15,36 @@ import kotlin.math.pow
 // apart from the drawing, so they can be checked without a screen.
 
 /**
- * One point of a chart: a value on a date, and what had been put in by then,
- * so the gap between the two lines is everything gained.
+ * One tagged or noted value on a chart date, explaining a jump or event (step 33).
+ * [source] is the account's name on the net worth chart, and null on a single
+ * account's own chart.
  */
-data class ChartPoint(val date: LocalDate, val value: Money, val invested: Money? = null) {
+data class ChartAnnotation(
+    val source: String? = null,
+    val tags: List<String> = emptyList(),
+    val note: String? = null,
+) {
+    /** Compact explanation shown when pressing a marked point on the chart. */
+    fun summary(): String {
+        val parts = buildList {
+            if (tags.isNotEmpty()) add(tags.joinToString(", "))
+            if (!note.isNullOrBlank()) add(note.trim())
+        }.joinToString(" — ")
+        return if (source != null) "$source: $parts" else parts
+    }
+}
+
+/**
+ * One point of a chart: a value on a date, what had been put in by then
+ * (so the gap between the two lines is everything gained), and any tags or
+ * notes recorded on that date.
+ */
+data class ChartPoint(
+    val date: LocalDate,
+    val value: Money,
+    val invested: Money? = null,
+    val annotations: List<ChartAnnotation> = emptyList(),
+) {
     /** The value in whole units of its currency, as the chart draws it: 1234.56 for £1,234.56. */
     val amount: Double get() = value.wholeUnits()
 
@@ -26,6 +52,9 @@ data class ChartPoint(val date: LocalDate, val value: Money, val invested: Money
 
     /** Gained by this point: the value less what was put in. */
     val gain: Money? get() = invested?.let { value - it }
+
+    /** Whether this date carries a tag or note, and so gets a marker on the chart. */
+    val marked: Boolean get() = annotations.isNotEmpty()
 }
 
 private fun Money.wholeUnits(): Double = minorUnits / 10.0.pow(currency.decimalPlaces)
@@ -34,21 +63,37 @@ private fun Money.wholeUnits(): Double = minorUnits / 10.0.pow(currency.decimalP
  * Net worth from the first value recorded up to [today]. The core gives a
  * point on every date a value or a rate was recorded, and on the two ends;
  * nothing changes between them, so these points draw the whole line.
+ * Tagged values and values with a note become markers on their date.
  * Empty when nothing has been recorded.
  */
 fun netWorthPoints(data: Dataset, today: LocalDate): List<ChartPoint> {
     val first = data.sources.flatMap { source -> source.snapshots.map { it.date } }.minOrNull() ?: return emptyList()
     if (first > today) return emptyList()
-    return data.timeline(first, today).map { ChartPoint(it.date, it.total, data.investedOn(it.date)) }
+    val annotationsByDate = mutableMapOf<LocalDate, MutableList<ChartAnnotation>>()
+    for (source in data.sources) {
+        for ((date, snapshot) in source.snapshots) {
+            if (snapshot.tags.isNotEmpty() || !snapshot.note.isNullOrBlank()) {
+                annotationsByDate.getOrPut(date) { mutableListOf() } += ChartAnnotation(
+                    source = source.name,
+                    tags = snapshot.tags,
+                    note = snapshot.note,
+                )
+            }
+        }
+    }
+    return data.timeline(first, today).map {
+        ChartPoint(it.date, it.total, data.investedOn(it.date), annotationsByDate[it.date].orEmpty())
+    }
 }
 
 /**
  * A source's values, oldest first, carried on to [today]: the latest value
  * still holds until a newer one is recorded, as on the net worth chart.
+ * The carried-forward point on [today] never duplicates an earlier marker.
  */
 fun sourcePoints(values: List<ChartPoint>, today: LocalDate): List<ChartPoint> {
     val latest = values.lastOrNull() ?: return emptyList()
-    return if (latest.date < today) values + latest.copy(date = today) else values
+    return if (latest.date < today) values + latest.copy(date = today, annotations = emptyList()) else values
 }
 
 /**
@@ -98,7 +143,34 @@ enum class ChartRange {
 fun pointsFrom(points: List<ChartPoint>, from: LocalDate?): List<ChartPoint> {
     if (from == null || points.isEmpty() || points.first().date >= from) return points
     val inForce = points.last { it.date <= from }
-    return listOf(inForce.copy(date = from)) + points.filter { it.date > from }
+    val start = if (inForce.date == from) inForce else inForce.copy(date = from, annotations = emptyList())
+    return listOf(start) + points.filter { it.date > from }
+}
+
+/**
+ * Formats the popup shown when pressing [point] on a chart, including any
+ * tags or notes recorded on that date.
+ */
+fun formatChartMarker(
+    point: ChartPoint,
+    hidden: Boolean,
+    dateText: String,
+    valueText: String,
+    gainLine: String?,
+    percentText: String?,
+): String {
+    val lines = mutableListOf<String>()
+    if (hidden) {
+        lines += listOfNotNull(dateText, percentText).joinToString("  ·  ")
+    } else {
+        lines += "$dateText  ·  $valueText"
+        if (gainLine != null) lines += gainLine
+    }
+    point.annotations.take(3).forEach { annotation ->
+        val text = annotation.summary()
+        if (text.isNotEmpty()) lines += text
+    }
+    return lines.joinToString("\n")
 }
 
 /**

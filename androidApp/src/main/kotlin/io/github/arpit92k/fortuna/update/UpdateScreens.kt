@@ -34,6 +34,7 @@ import io.github.arpit92k.fortuna.ui.AdaptiveScreen
 import io.github.arpit92k.fortuna.ui.DateButton
 import io.github.arpit92k.fortuna.ui.IconTile
 import io.github.arpit92k.fortuna.ui.RateDialog
+import io.github.arpit92k.fortuna.ui.TagPicker
 import io.github.arpit92k.fortuna.ui.formatRate
 import io.github.arpit92k.fortuna.ui.categoryIcon
 import io.github.arpit92k.fortuna.ui.formatDate
@@ -170,6 +171,9 @@ fun UpdateStepScreen(
     onNote: (String) -> Unit,
     onSave: () -> Unit,
     onSkip: () -> Unit,
+    availableTags: List<String> = emptyList(),
+    onToggleTag: (String) -> Unit = {},
+    onAddTag: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
 ) {
     val current = ui.current ?: return
@@ -221,6 +225,13 @@ fun UpdateStepScreen(
                     enabled = !form.saving,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth().testTag("update-note"),
+                )
+                TagPicker(
+                    availableTags = availableTags,
+                    selectedTags = form.tags,
+                    onToggleTag = onToggleTag,
+                    onAddTag = onAddTag,
+                    enabled = !form.saving,
                 )
                 form.problem?.let { Problem(stringResource(it.message())) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

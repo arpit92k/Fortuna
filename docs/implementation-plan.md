@@ -531,6 +531,7 @@ Two features from the roadmap are already in the MVP: the change breakdown for a
 ### Step 33: tags and chart markers
 
 - **Builds:** tags on a value, such as "bonus" or "house sale", chosen from the user's own list. Tagged values and values with a note appear as markers on the source and net worth charts; pressing one shows the tag or note.
+  - **Built:** format version 2 (`DatasetV2`, with a frozen v2 fixture beside the untouched v1 fixtures, still reading version 1 and v1 backups). `Dataset.tags` holds the user's tag list (`addTag`, `removeTag`), and snapshots carry optional `tags`, automatically adding new tags to the user's list on save. S-12 and S-14 include `TagPicker` (selectable chips from the user's list plus inline tag creation), S-10 history rows show tag pills, and `ValueChart` marks tagged and noted points on both source and net worth charts via a Vico `PointProvider` and shows the tags and notes when pressed (and on the full-screen chart).
 - **Done when:** a tagged jump shows a marker on both charts, and the note or tag explains it when pressed.
 
 ## Stage 7: protecting more data
