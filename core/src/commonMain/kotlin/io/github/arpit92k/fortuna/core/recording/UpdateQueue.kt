@@ -12,16 +12,19 @@ import kotlinx.datetime.daysUntil
 /**
  * What a periodic update dated [date] walks through.
  *
- * [sources] are the active sources whose latest snapshot is before [date],
- * the one updated longest ago first. [leftOut] counts the active sources that
- * already have a value on or after [date], which the update screen reports.
- * Starting again with the same date continues with the sources not yet done.
+ * By default [sources] are the active sources whose latest snapshot is before
+ * [date], the one updated longest ago first, and [leftOut] counts those with a
+ * value on or after [date]. With `includeBackfill = true` (step 40), active
+ * sources with newer values (and no snapshot on [date]) are included too so a
+ * past month-end can be backfilled across accounts. [backfillAvailable] counts
+ * active sources that have newer values and no snapshot on [date].
  */
 data class UpdateQueue(
     val date: LocalDate,
     val sources: List<Source>,
     val leftOut: Int,
     val currencies: List<CurrencyToConfirm>,
+    val backfillAvailable: Int = 0,
 )
 
 /**
@@ -42,13 +45,25 @@ sealed interface UpdateQueueResult {
     data class Failure(val error: RecordingError) : UpdateQueueResult
 }
 
-/** The queue for a periodic update dated [date], which may be any day up to [today]. */
-fun Dataset.updateQueue(date: LocalDate, today: LocalDate): UpdateQueueResult {
+/**
+ * The queue for a periodic update dated [date], which may be any day up to [today].
+ * When [includeBackfill] is true, active sources with a newer value (and no
+ * snapshot on [date]) are included for backfilling.
+ */
+fun Dataset.updateQueue(
+    date: LocalDate,
+    today: LocalDate,
+    includeBackfill: Boolean = false,
+): UpdateQueueResult {
     if (date > today) return UpdateQueueResult.Failure(RecordingError.DateInFuture(date, today))
 
-    val (due, leftOut) = sources
-        .filter { it.status == Status.ACTIVE }
-        .partition { it.snapshots.latest()!!.date < date }
+    val active = sources.filter { it.status == Status.ACTIVE }
+    val backfillAvailable = active.count { it.snapshots.latest()!!.date > date && it.snapshots.on(date) == null }
+    val (due, leftOut) = if (includeBackfill) {
+        active.partition { it.snapshots.on(date) == null }
+    } else {
+        active.partition { it.snapshots.latest()!!.date < date }
+    }
     val ordered = due.sortedBy { it.snapshots.latest()!!.date }
 
     val currencies = ordered.map { it.currency }
@@ -59,5 +74,5 @@ fun Dataset.updateQueue(date: LocalDate, today: LocalDate): UpdateQueueResult {
             val last = rates[currency]?.latestOnOrBefore(date)
             CurrencyToConfirm(currency, last, last?.date?.daysUntil(date))
         }
-    return UpdateQueueResult.Success(UpdateQueue(date, ordered, leftOut.size, currencies))
+    return UpdateQueueResult.Success(UpdateQueue(date, ordered, leftOut.size, currencies, backfillAvailable))
 }

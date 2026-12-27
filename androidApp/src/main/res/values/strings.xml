@@ -389,10 +389,21 @@
         <item quantity="one">%1$d account already has a value on or after this date, so it is left out.</item>
         <item quantity="other">%1$d accounts already have a value on or after this date, so they are left out.</item>
     </plurals>
+    <plurals name="update_left_out_backfill">
+        <item quantity="one">%1$d account already has a value on this date, so it is left out.</item>
+        <item quantity="other">%1$d accounts already have a value on this date, so they are left out.</item>
+    </plurals>
+    <string name="update_include_backfill">Include accounts with newer values</string>
+    <plurals name="update_include_backfill_body">
+        <item quantity="one">Backfill %1$d account dated after this day. Its next deposit adjusts automatically.</item>
+        <item quantity="other">Backfill %1$d accounts dated after this day. Their next deposits adjust automatically.</item>
+    </plurals>
     <string name="update_nothing_due">Every account already has a value on or after this date.</string>
     <string name="update_start">Start</string>
     <string name="update_step_progress">%1$d of %2$d · as of %3$s</string>
     <string name="update_step_last">Last value %1$s on %2$s</string>
+    <string name="update_step_next">Next value %1$s on %2$s</string>
+    <string name="update_step_backfill_hint">Backfilling before a later value adjusts that later deposit automatically.</string>
     <string name="update_skip">Skip</string>
     <string name="update_save">Save and next</string>
 

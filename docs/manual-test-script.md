@@ -65,6 +65,7 @@ Run the sections in order: each starts where the one before left off. Tick a lin
 - [ ] Enter a newer rate. Start, and walk the sources: enter one, skip one.
 - [ ] Leave part-way, then start again with the same date: only the skipped and the remaining sources are offered.
 - [ ] Finish: back on the dashboard, net worth reflects the new values.
+- [ ] In Update, pick a past date earlier than existing values: turn on "Include accounts with newer values", confirm any historical exchange rate needed, walk through the accounts to backfill that past date, and verify later deposits adjust automatically.
 
 ## 6. Currencies and rates (UF-09)
 
