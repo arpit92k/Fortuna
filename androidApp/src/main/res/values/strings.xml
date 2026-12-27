@@ -299,6 +299,14 @@
     <string name="agent_preview_conflict_replace">Already has a value on this date — will replace</string>
     <string name="agent_preview_conflict_skip">Already has a value on this date — will skip</string>
     <string name="agent_preview_adjustment">Adjusts %1$s amount added to %2$s</string>
+    <string name="agent_preview_group_title">%1$s · %2$d values</string>
+    <string name="agent_preview_group_range">%1$s – %2$s</string>
+    <string name="agent_preview_group_show">Show all</string>
+    <string name="agent_preview_group_hide">Hide</string>
+    <plurals name="agent_preview_group_conflicts">
+        <item quantity="one">%1$d date already has a value</item>
+        <item quantity="other">%1$d dates already have values</item>
+    </plurals>
     <string name="agent_confirm">Apply changes</string>
     <plurals name="agent_done">
         <item quantity="one">Applied %1$d change.</item>

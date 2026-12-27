@@ -1,9 +1,11 @@
 package io.github.arpit92k.fortuna.core.agent
 
+import io.github.arpit92k.fortuna.core.dated.DatedValues
 import io.github.arpit92k.fortuna.core.domain.Category
 import io.github.arpit92k.fortuna.core.domain.CategoryId
 import io.github.arpit92k.fortuna.core.domain.CategoryKind
 import io.github.arpit92k.fortuna.core.domain.Dataset
+import io.github.arpit92k.fortuna.core.domain.Snapshot
 import io.github.arpit92k.fortuna.core.domain.Source
 import io.github.arpit92k.fortuna.core.domain.SourceId
 import io.github.arpit92k.fortuna.core.domain.Status
@@ -76,6 +78,7 @@ sealed interface PlannedAccountChange {
         val value: Money,
         val openingPrincipal: Money? = null,
         val note: String? = null,
+        val tags: List<String> = emptyList(),
     ) : PlannedAccountChange
 
     data class Close(
@@ -438,6 +441,7 @@ fun Dataset.checkAgentChanges(text: String, today: LocalDate): AgentChangeCheck 
                     value = value,
                     openingPrincipal = principal,
                     note = item.note?.trim()?.takeIf { it.isNotEmpty() },
+                    tags = item.tags.mapNotNull { it.trim().takeIf { t -> t.isNotEmpty() } },
                 )
             }
             "close" -> deferredCloses += idx to item
@@ -505,6 +509,9 @@ fun Dataset.checkAgentChanges(text: String, today: LocalDate): AgentChangeCheck 
         // Effective opening date after considering all values in the file for this account.
         val earliestInFile = sorted.first().date
         val effectiveOpening = minOf(acc.openingDate, earliestInFile)
+
+        // Check for duplicate dates or opening-with-added first.
+        val validEntries = mutableListOf<IndexedValue>()
         for (entry in sorted) {
             if (!acc.fileDates.add(entry.date)) {
                 problems += AgentChangeProblem.DuplicateDate(entry.index, acc.name, entry.date)
@@ -518,9 +525,55 @@ fun Dataset.checkAgentChanges(text: String, today: LocalDate): AgentChangeCheck 
             if (entry.date < acc.openingDate) {
                 needRate(acc.currency, entry.date)
             }
+            validEntries += entry
+        }
+
+        // If a brand-new account was listed in "accounts" with a later date and older
+        // historical values appear in "values", promote the earliest value as the true
+        // opening snapshot so history applies cleanly in chronological order.
+        val existingAddIdx = if (acc.existingId == null) {
+            plannedAccounts.indexOfFirst { it is PlannedAccountChange.Add && it.name.equals(acc.name, ignoreCase = true) }
+        } else {
+            -1
+        }
+        val normalizedEntries: List<IndexedValue> = if (existingAddIdx >= 0 && validEntries.isNotEmpty()) {
+            val originalAdd = plannedAccounts[existingAddIdx] as PlannedAccountChange.Add
+            val earliest = validEntries.first()
+            if (earliest.date < originalAdd.date) {
+                plannedAccounts[existingAddIdx] = originalAdd.copy(
+                    date = earliest.date,
+                    value = earliest.value,
+                    openingPrincipal = null,
+                    note = earliest.note ?: originalAdd.note,
+                    tags = earliest.tags,
+                )
+                val demoted = IndexedValue(
+                    index = originalAdd.index,
+                    acc = acc,
+                    date = originalAdd.date,
+                    value = originalAdd.value,
+                    added = Money(0, acc.currency),
+                    note = originalAdd.note,
+                    tags = originalAdd.tags,
+                )
+                (validEntries.drop(1) + demoted).sortedWith(compareBy({ it.date }, { it.index }))
+            } else {
+                validEntries
+            }
+        } else {
+            validEntries
+        }
+
+        // Simulate backfills sequentially against the existing account's snapshots so
+        // previewed NextAdjustments match applyAgentChanges exactly even across multi-date backfills.
+        val sim = acc.existingId?.let { id ->
+            source(id)?.let { SimulatedHistory(it.snapshots, it.openingPrincipal) }
+        }
+        val accountPlanned = mutableListOf<PlannedValueChange>()
+        for (entry in normalizedEntries) {
             val isConflict = entry.date in acc.existingDates
-            val adjustment = if (acc.existingId != null && !isConflict && entry.date < acc.latestDate) {
-                insertAdjustment(acc.existingId, entry.date, entry.value, entry.added)
+            val adjustment = if (sim != null && !isConflict && entry.date < acc.latestDate) {
+                sim.previewAndInsert(entry.date, entry.value, entry.added)
             } else {
                 null
             }
@@ -537,8 +590,17 @@ fun Dataset.checkAgentChanges(text: String, today: LocalDate): AgentChangeCheck 
                 conflict = isConflict,
                 adjustment = adjustment,
             )
-            plannedValues += planned
+            accountPlanned += planned
             if (isConflict) conflicts += planned
+        }
+        // When multiple backfilled entries adjust the same later existing date, keep only the
+        // final cumulative adjustment on the last entry that touched that date so preview never
+        // shows intermediate, superseded amounts.
+        val lastByAdjustedDate = mutableMapOf<LocalDate, Int>()
+        accountPlanned.forEachIndexed { i, p -> p.adjustment?.let { lastByAdjustedDate[it.date] = i } }
+        accountPlanned.forEachIndexed { i, p ->
+            val adj = p.adjustment
+            plannedValues += if (adj != null && lastByAdjustedDate[adj.date] != i) p.copy(adjustment = null) else p
         }
     }
 
@@ -663,7 +725,7 @@ fun Dataset.applyAgentChanges(
             is PlannedAccountChange.Add -> {
                 val cat = data.categories.firstOrNull { it.status == Status.ACTIVE && it.name.equals(entry.category, ignoreCase = true) }
                     ?: return RecordingResult.Failure(RecordingError.NoSuchCategory(CategoryId(-1)))
-                data.addSource(
+                val added = data.addSource(
                     name = entry.name,
                     categoryId = cat.id,
                     openingDate = entry.date,
@@ -672,6 +734,19 @@ fun Dataset.applyAgentChanges(
                     note = entry.note,
                     openingPrincipal = entry.openingPrincipal,
                 )
+                if (added is RecordingResult.Success && entry.tags.isNotEmpty()) {
+                    val created = added.dataset.sources.last()
+                    added.dataset.editSnapshot(
+                        created.id,
+                        entry.date,
+                        entry.value,
+                        Money(0, created.currency),
+                        note = entry.note,
+                        tags = entry.tags,
+                    )
+                } else {
+                    added
+                }
             }
             is PlannedAccountChange.Close -> continue
         }
@@ -801,6 +876,27 @@ private class AgentValueItemDto(
 // ---- Helpers ----
 
 private class VirtualCategory(var name: String, val kind: CategoryKind, val status: Status)
+
+private class SimulatedHistory(
+    var snapshots: DatedValues<Snapshot>,
+    var openingPrincipal: Money?,
+) {
+    fun previewAndInsert(date: LocalDate, value: Money, added: Money): NextAdjustment? {
+        val next = snapshots.firstOrNull { it.date > date } ?: run {
+            snapshots = snapshots.with(date, Snapshot(value, added))
+            return null
+        }
+        val earliest = snapshots.earliest()!!
+        val becomesOpening = date < earliest.date
+        val openingPutIn = openingPrincipal ?: earliest.value.value
+        val proposed = if (next.date == earliest.date) openingPutIn - value else next.value.amountAdded - added
+        val adjustment = NextAdjustment(next.date, next.value.amountAdded, proposed)
+        snapshots = snapshots.with(date, Snapshot(value, added))
+            .with(next.date, next.value.copy(amountAdded = proposed))
+        if (becomesOpening) openingPrincipal = null
+        return adjustment
+    }
+}
 
 private class VirtualAccount(
     val name: String,
