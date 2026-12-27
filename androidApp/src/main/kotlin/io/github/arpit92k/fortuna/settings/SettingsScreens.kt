@@ -90,6 +90,7 @@ fun SettingsScreen(
     onClosed: () -> Unit = {},
     onCategories: () -> Unit = {},
     onImport: () -> Unit = {},
+    onAgentHandoff: () -> Unit = {},
 ) {
     Page(stringResource(R.string.settings_title), onBack, "settings") {
         // Scrolls once the items do not fit, as on a phone turned sideways.
@@ -165,6 +166,14 @@ fun SettingsScreen(
                 stringResource(R.string.settings_import_body),
                 onImport,
                 "settings-import",
+            )
+            HorizontalDivider()
+            SettingsItem(
+                FortunaIcon.Phone,
+                stringResource(R.string.settings_agent),
+                stringResource(R.string.settings_agent_body),
+                onAgentHandoff,
+                "settings-agent",
             )
             HorizontalDivider()
             if (closedCount > 0) {

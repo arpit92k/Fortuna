@@ -258,6 +258,74 @@
     <string name="import_problem_opening">Line %1$d is the first value of %2$s, its opening value, so nothing can be added.</string>
     <string name="import_problem_closed">Line %1$d: %2$s is closed. Reopen it first.</string>
 
+    <!-- AI assistant file handoff (UF-20, step 35) -->
+    <string name="settings_agent">AI assistant</string>
+    <string name="settings_agent_body">Export a file for an AI assistant, or review and apply its updates.</string>
+    <string name="agent_title">AI assistant</string>
+    <string name="agent_body">Work with any AI assistant offline. Export context for it to read, or pick a change file it created to review every edit before anything is saved.</string>
+    <string name="agent_export_title">Share context with an AI</string>
+    <string name="agent_export_body">Save a structure file with names, categories, currencies and tags only (no amounts), or an unencrypted full copy for analysis.</string>
+    <string name="agent_save_structure">Save structure (no amounts)</string>
+    <string name="agent_save_snapshot">Save full data copy</string>
+    <string name="agent_copy_guide">Copy AI format guide</string>
+    <string name="agent_apply_title">Apply updates from an AI</string>
+    <string name="agent_apply_body">Choose a Fortuna change-request JSON file. Nothing changes until you check the preview and confirm.</string>
+    <string name="agent_choose_file">Choose change file</string>
+    <string name="agent_structure_saved">Structure file saved (contains no amounts).</string>
+    <string name="agent_snapshot_saved">Full data copy saved. Delete it once you have finished, as it is not encrypted.</string>
+    <string name="agent_guide_copied">Format guide copied to clipboard.</string>
+    <string name="agent_not_saved">The file could not be saved there. Try another place.</string>
+    <string name="agent_cannot_read">That file could not be read. Make sure it is a JSON file and try again.</string>
+    <string name="agent_snapshot_warn_title">Save an unencrypted copy?</string>
+    <string name="agent_snapshot_warn_text">This file holds all your amounts, rates and history in plain JSON, outside Fortuna\'s protection. Delete it as soon as you finish using it.</string>
+    <string name="agent_snapshot_warn_confirm">Save copy</string>
+    <string name="agent_problems_title">This change file cannot be applied</string>
+    <plurals name="agent_preview_summary">
+        <item quantity="one">%1$d change ready to review.</item>
+        <item quantity="other">%1$d changes ready to review.</item>
+    </plurals>
+    <string name="agent_preview_accounts">Accounts</string>
+    <string name="agent_preview_values">Values</string>
+    <string name="agent_preview_cat_add">Add %1$s (%2$s)</string>
+    <string name="agent_preview_cat_rename">Rename %1$s to %2$s</string>
+    <string name="agent_preview_acc_add">Add %1$s · %2$s · %3$s on %4$s</string>
+    <string name="agent_preview_acc_reopen">Reopen %1$s</string>
+    <string name="agent_preview_acc_close">Close %1$s on %2$s</string>
+    <string name="agent_preview_value">%1$s · %2$s · %3$s</string>
+    <string name="agent_preview_value_with_added">%1$s · %2$s · %3$s (added %4$s)</string>
+    <string name="agent_preview_conflict_replace">Already has a value on this date — will replace</string>
+    <string name="agent_preview_conflict_skip">Already has a value on this date — will skip</string>
+    <string name="agent_preview_adjustment">Adjusts %1$s amount added to %2$s</string>
+    <string name="agent_confirm">Apply changes</string>
+    <plurals name="agent_done">
+        <item quantity="one">Applied %1$d change.</item>
+        <item quantity="other">Applied %1$d changes.</item>
+    </plurals>
+    <string name="agent_problem_no_base">Choose a main currency before applying changes.</string>
+    <string name="agent_problem_invalid_json">That file is not valid Fortuna change-request JSON.</string>
+    <string name="agent_problem_envelope">The file is missing "kind" or "schemaVersion".</string>
+    <string name="agent_problem_wrong_kind">This is a "%1$s" file, not a "fortuna.changes" file.</string>
+    <string name="agent_problem_version">Schema version %1$d is not supported by this version of Fortuna.</string>
+    <string name="agent_problem_empty">This change file has no changes to apply.</string>
+    <string name="agent_problem_action">%1$s #%2$d: unknown action "%3$s".</string>
+    <string name="agent_problem_blank">%1$s #%2$d: "%3$s" cannot be blank.</string>
+    <string name="agent_problem_date">%1$s #%2$d: "%3$s" is not a date like 2026-01-31.</string>
+    <string name="agent_problem_future">%1$s #%2$d: date %3$s is in the future.</string>
+    <string name="agent_problem_currency">%1$s #%2$d: "%3$s" is not a known currency code.</string>
+    <string name="agent_problem_amount">%1$s #%2$d: %3$s "%4$s" is not a plain decimal amount.</string>
+    <string name="agent_problem_rate">rates #%1$d: "%2$s" is not a positive exchange rate.</string>
+    <string name="agent_problem_rate_currencies">rates #%1$d: %2$s and %3$s must relate a foreign currency to your main currency.</string>
+    <string name="agent_problem_cat_kind">categories #%1$d: "%2$s" must be "asset" or "liability".</string>
+    <string name="agent_problem_category">%1$s #%2$d: category "%3$s" does not exist.</string>
+    <string name="agent_problem_category_archived">%1$s #%2$d: category "%3$s" is archived.</string>
+    <string name="agent_problem_name_in_use">%1$s #%2$d: "%3$s" is already in use.</string>
+    <string name="agent_problem_account">%1$s #%2$d: account "%3$s" does not exist.</string>
+    <string name="agent_problem_account_closed">%1$s #%2$d: account "%3$s" is closed. Reopen it first.</string>
+    <string name="agent_problem_already_open">accounts #%1$d: "%2$s" is already open.</string>
+    <string name="agent_problem_duplicate_date">values #%1$d: %2$s already has a value on %3$s in this file.</string>
+    <string name="agent_problem_opening_added">values #%1$d: %2$s opening value cannot have an amount added.</string>
+    <string name="agent_problem_close_date">accounts #%1$d: %2$s must close after its latest value on %3$s.</string>
+
     <!-- S-12 Value entry -->
     <string name="value_new_title">New value for %1$s</string>
     <string name="value_new_body">Enter what it is worth now, as on its latest statement.</string>

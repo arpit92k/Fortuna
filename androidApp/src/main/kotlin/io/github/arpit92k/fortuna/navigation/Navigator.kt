@@ -43,6 +43,9 @@ sealed interface Destination {
     /** Import history from a spreadsheet, from Settings (UF-15). */
     data object Import : Destination
 
+    /** AI assistant file handoff, from Settings (UF-20). */
+    data object AgentHandoff : Destination
+
     /** S-17. */
     data object Backup : Destination
 
@@ -66,7 +69,8 @@ fun entersValue(destination: Destination): Boolean =
         destination is Destination.ValueEntry ||
         destination is Destination.UpdateStep ||
         destination is Destination.Backup ||
-        destination is Destination.Import
+        destination is Destination.Import ||
+        destination is Destination.AgentHandoff
 
 /**
  * Where the user is in the unlocked app: a stack of screens, the dashboard at
