@@ -14,6 +14,9 @@ import io.github.arpit92k.fortuna.core.recording.addSource
 import io.github.arpit92k.fortuna.dashboard.DashboardViewModel
 import io.github.arpit92k.fortuna.navigation.Destination
 import io.github.arpit92k.fortuna.navigation.entersValue
+import io.github.arpit92k.fortuna.platform.DocumentFiles
+import io.github.arpit92k.fortuna.platform.IncomingAgentPayload
+import io.github.arpit92k.fortuna.platform.parseIncomingAgentPayload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -28,6 +31,7 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Step 35 (UF-20): AI assistant handoff screen through the real core. */
@@ -150,5 +154,172 @@ class AgentHandoffTest {
         assertEquals(AgentHandoffStep.Start(AgentHandoffMessage.CANNOT_READ), agent.step.value)
 
         assertTrue(entersValue(Destination.AgentHandoff), "system file picker earns the two-minute grace period")
+    }
+
+    @Test
+    fun parsesIncomingViewAndSendIntentsAndIgnoresHistoryReplay() {
+        assertEquals(
+            IncomingAgentPayload.UriLocation("content://downloads/update.json"),
+            parseIncomingAgentPayload(
+                action = "android.intent.action.VIEW",
+                launchedFromHistory = false,
+                dataUri = "content://downloads/update.json",
+                streamUri = null,
+                clipUri = null,
+                sharedText = null,
+            ),
+        )
+        assertNull(
+            parseIncomingAgentPayload(
+                action = "android.intent.action.VIEW",
+                launchedFromHistory = true,
+                dataUri = "content://downloads/update.json",
+                streamUri = null,
+                clipUri = null,
+                sharedText = null,
+            ),
+            "re-opening from Recents must never replay an old shared file",
+        )
+        assertNull(
+            parseIncomingAgentPayload(
+                action = "android.intent.action.VIEW",
+                launchedFromHistory = false,
+                dataUri = "https://example.com/update.json",
+                streamUri = null,
+                clipUri = null,
+                sharedText = null,
+            ),
+            "unsupported URI schemes must be ignored",
+        )
+        assertEquals(
+            IncomingAgentPayload.UriLocation("content://ai-chat/changes.json"),
+            parseIncomingAgentPayload(
+                action = "android.intent.action.SEND",
+                launchedFromHistory = false,
+                dataUri = null,
+                streamUri = "content://ai-chat/changes.json",
+                clipUri = null,
+                sharedText = "ignored when stream present",
+            ),
+        )
+        assertEquals(
+            IncomingAgentPayload.UriLocation("content://files/clip.json"),
+            parseIncomingAgentPayload(
+                action = "android.intent.action.SEND",
+                launchedFromHistory = false,
+                dataUri = null,
+                streamUri = null,
+                clipUri = "content://files/clip.json",
+                sharedText = null,
+            ),
+        )
+        assertEquals(
+            IncomingAgentPayload.Text("""{"kind":"fortuna.changes","schemaVersion":1}"""),
+            parseIncomingAgentPayload(
+                action = "android.intent.action.SEND",
+                launchedFromHistory = false,
+                dataUri = null,
+                streamUri = null,
+                clipUri = null,
+                sharedText = """{"kind":"fortuna.changes","schemaVersion":1}""",
+            ),
+        )
+        assertNull(
+            parseIncomingAgentPayload(
+                action = "android.intent.action.MAIN",
+                launchedFromHistory = false,
+                dataUri = "content://downloads/update.json",
+                streamUri = null,
+                clipUri = null,
+                sharedText = "hello",
+            ),
+        )
+    }
+
+    @Test
+    fun queuedIncomingUriWaitsUntilConsumedAfterUnlockAndCancellingLeavesDataUntouched() = runTest(dispatcher) {
+        core.run {
+            record { data, today -> data.addSource("Current Account", CategoryId(1), jan, Money(500_000, pounds), today) }
+        }
+        advanceUntilIdle()
+
+        var reads = 0
+        val countingFiles = object : DocumentFiles {
+            override fun write(location: String, bytes: ByteArray) = files.write(location, bytes)
+            override fun read(location: String, maxBytes: Int): ByteArray {
+                reads++
+                return files.read(location, maxBytes)
+            }
+        }
+        val gatedAgent = AgentHandoffViewModel(core, countingFiles, io = dispatcher)
+        files.saved["content://shared"] = """
+        {
+          "kind": "fortuna.changes",
+          "schemaVersion": 1,
+          "values": [
+            { "account": "Current Account", "date": "2026-02-15", "value": "5500.00" }
+          ]
+        }
+        """.trimIndent().encodeToByteArray()
+
+        // While locked, queuing only holds the URI without reading the file or touching the store.
+        gatedAgent.queueIncoming(IncomingAgentPayload.UriLocation("content://shared"))
+        advanceUntilIdle()
+        assertEquals(0, reads, "file must not be read while queued behind the lock screen")
+        assertEquals(AgentHandoffStep.Start(), gatedAgent.step.value)
+        assertEquals(IncomingAgentPayload.UriLocation("content://shared"), gatedAgent.pendingIncoming.value)
+
+        // Once unlocked, consuming reads the file and opens the preview without saving yet.
+        assertTrue(gatedAgent.consumeIncoming())
+        assertNull(gatedAgent.pendingIncoming.value)
+        advanceUntilIdle()
+        assertEquals(1, reads)
+        val preview = assertIs<AgentHandoffStep.Preview>(gatedAgent.step.value)
+        assertEquals(1, preview.plan.totalChanges)
+        assertEquals(Money(500_000, pounds), dashboard.ui.value!!.netWorth, "nothing written before confirmation")
+
+        // Cancelling leaves existing data untouched.
+        gatedAgent.reset()
+        assertEquals(AgentHandoffStep.Start(), gatedAgent.step.value)
+        assertEquals(Money(500_000, pounds), dashboard.ui.value!!.netWorth)
+    }
+
+    @Test
+    fun sharedJsonTextOpensPreviewOrReportsProblemsWithoutChangingData() = runTest(dispatcher) {
+        core.run {
+            record { data, today -> data.addSource("Current Account", CategoryId(1), jan, Money(500_000, pounds), today) }
+        }
+        advanceUntilIdle()
+
+        // Bad shared text (e.g. a chat message) is refused cleanly.
+        agent.queueIncoming(IncomingAgentPayload.Text("not json at all"))
+        assertTrue(agent.consumeIncoming())
+        advanceUntilIdle()
+        assertIs<AgentHandoffStep.Problems>(agent.step.value)
+        assertEquals(Money(500_000, pounds), dashboard.ui.value!!.netWorth)
+
+        // Valid shared JSON opens preview and applies only on confirmation.
+        agent.queueIncoming(
+            IncomingAgentPayload.Text(
+                """
+                {
+                  "kind": "fortuna.changes",
+                  "schemaVersion": 1,
+                  "values": [
+                    { "account": "Current Account", "date": "2026-02-15", "value": "5750.00", "added": "750.00" }
+                  ]
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(agent.consumeIncoming())
+        advanceUntilIdle()
+        assertIs<AgentHandoffStep.Preview>(agent.step.value)
+        assertEquals(Money(500_000, pounds), dashboard.ui.value!!.netWorth)
+
+        agent.confirm()
+        advanceUntilIdle()
+        assertEquals(AgentHandoffStep.Done(appliedChanges = 1), agent.step.value)
+        assertEquals(Money(575_000, pounds), dashboard.ui.value!!.netWorth)
     }
 }
