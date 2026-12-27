@@ -255,6 +255,8 @@ private fun UnlockedApp(core: Core, screens: Screens) {
             onToggleAmounts = screens.amounts::toggle,
             onShowIn = screens.dashboard::showIn,
             onToggleZero = { screens.zeroAccounts.hide(!screens.zeroAccounts.hidden.value) },
+            onAgentHandoff = { navigator.open(Destination.AgentHandoff) },
+            onImport = { navigator.open(Destination.Import) },
             modifier = modifier,
         )
     }

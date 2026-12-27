@@ -16,7 +16,7 @@ Run the sections in order: each starts where the one before left off. Tick a lin
 - [ ] Back from S-03 returns to the PIN, and a new start shows different words.
 - [ ] S-04 asks for three words. A wrong one says so and offers the phrase again; the right ones move on.
 - [ ] On S-04, typing offers matching words above the keyboard; a space or a chosen word moves to the next box, and the last closes the keyboard.
-- [ ] S-05 offers the phone's region currency first. Choose it: the empty dashboard appears.
+- [ ] S-05 offers the phone's region currency first. Choose it: the 6-card About Fortuna tour opens (with "Work with any AI assistant" at Card 3 and tags & notes mentioned on Card 5), and finishing or skipping it shows the empty dashboard with "Add an account", "Use an AI assistant" and "Import from a spreadsheet".
 
 ## 2. Add a source (UF-03)
 

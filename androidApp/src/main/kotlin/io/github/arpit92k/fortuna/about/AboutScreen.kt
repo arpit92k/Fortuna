@@ -42,11 +42,12 @@ import io.github.arpit92k.fortuna.ui.ReadableWidth
 import kotlinx.coroutines.launch
 
 /** One card of the tour: what the app does, in a picture, a title and a few lines. */
-private data class AboutPage(val icon: FortunaIcon, @StringRes val title: Int, @StringRes val body: Int)
+internal data class AboutPage(val icon: FortunaIcon, @StringRes val title: Int, @StringRes val body: Int)
 
-private val pages = listOf(
+internal val aboutPages = listOf(
     AboutPage(FortunaIcon.NoCloud, R.string.about_private_title, R.string.about_private_body),
     AboutPage(FortunaIcon.Investments, R.string.about_accounts_title, R.string.about_accounts_body),
+    AboutPage(FortunaIcon.Assistant, R.string.about_agent_title, R.string.about_agent_body),
     AboutPage(FortunaIcon.Update, R.string.about_update_title, R.string.about_update_body),
     AboutPage(FortunaIcon.Expand, R.string.about_insights_title, R.string.about_insights_body),
     AboutPage(FortunaIcon.Backup, R.string.about_backup_title, R.string.about_backup_body),
@@ -59,9 +60,9 @@ private val pages = listOf(
  */
 @Composable
 fun AboutScreen(firstRun: Boolean, onDone: () -> Unit) {
-    val pager = rememberPagerState { pages.size }
+    val pager = rememberPagerState { aboutPages.size }
     val scope = rememberCoroutineScope()
-    val last = pager.currentPage == pages.lastIndex
+    val last = pager.currentPage == aboutPages.lastIndex
     Box(Modifier.fillMaxSize().safeDrawingPadding().testTag("about"), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = ReadableWidth).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -72,7 +73,7 @@ fun AboutScreen(firstRun: Boolean, onDone: () -> Unit) {
                 }
             }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { index ->
-                val page = pages[index]
+                val page = aboutPages[index]
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 16.dp).testTag("about-page-$index"),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -86,7 +87,7 @@ fun AboutScreen(firstRun: Boolean, onDone: () -> Unit) {
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(stringResource(page.body), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-                    if (!firstRun && index == pages.lastIndex) {
+                    if (!firstRun && index == aboutPages.lastIndex) {
                         Text(
                             stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
                             style = MaterialTheme.typography.bodySmall,
@@ -99,7 +100,7 @@ fun AboutScreen(firstRun: Boolean, onDone: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Where the user is among the cards; the pager itself tells screen readers.
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (index in pages.indices) {
+                    for (index in aboutPages.indices) {
                         Box(
                             Modifier
                                 .size(8.dp)

@@ -91,6 +91,8 @@
     <string name="dashboard_empty_title">Add your first account</string>
     <string name="dashboard_empty_body">Add the accounts, investments, property and debts you want to track. Your net worth is worked out from them.</string>
     <string name="dashboard_add_first">Add an account</string>
+    <string name="dashboard_empty_agent">Use an AI assistant</string>
+    <string name="dashboard_empty_import">Import from a spreadsheet</string>
 
     <!-- S-11 Add source -->
     <string name="add_source_title">Add an account</string>
@@ -576,10 +578,12 @@
     <string name="about_private_body">No account, no cloud, no network. Everything is encrypted and opened with your PIN or fingerprint. If you forget the PIN, only your recovery phrase gets you back in.</string>
     <string name="about_accounts_title">Every account in one place</string>
     <string name="about_accounts_body">Add savings, investments, property, pensions and debts, each in its own currency. Net worth adds them up in your base currency, or any currency your accounts use.</string>
+    <string name="about_agent_title">Work with any AI assistant</string>
+    <string name="about_agent_body">Export your account structure with no amounts—or a full copy if you choose—for any AI to read. Open or share back its update file to review every change before anything is saved.</string>
     <string name="about_update_title">Update when it suits you</string>
     <string name="about_update_body">Enter a new value for one account, or walk through them all in a periodic update. Note what you deposit or withdraw, so it is not mistaken for growth.</string>
     <string name="about_insights_title">See what is working</string>
-    <string name="about_insights_body">Gains show what your money earned. Growth shows how net worth grew, deposits included. Charts split each change into deposits, growth and the effect of exchange rates.</string>
+    <string name="about_insights_body">Gains show what your money earned, and Growth shows how net worth grew, deposits included. Charts break down deposits, growth and exchange rates—and mark your tags and notes along the line.</string>
     <string name="about_backup_title">Keep a backup</string>
     <string name="about_backup_body">Save an encrypted backup wherever you like. With it and your recovery phrase, you can restore everything on a new phone. The eye on the dashboard hides amounts when others can see your screen.</string>
 </resources>

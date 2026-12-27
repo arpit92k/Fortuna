@@ -57,6 +57,7 @@ enum class FortunaIcon {
     Restore,
     Report,
     Fingerprint,
+    Assistant,
 
     // On buttons, beside the words.
     Plus,
@@ -194,6 +195,12 @@ private fun FortunaIcon.parts(): List<Part> = when (this) {
         StrokePath("M7 16.5 A6 6 0 0 0 8.6 19.5 M17 15.5 A7 7 0 0 1 15.8 19"),
         StrokePath("M9.5 15.5 V11 A2.5 2.5 0 0 1 14.5 11 V14 A5 5 0 0 1 13.3 17.2"),
         StrokePath("M12 11 V14.5 A3 3 0 0 1 11 16.8", accent = true),
+    )
+    // A document with a four-point sparkle: offline file handoff with an AI assistant.
+    FortunaIcon.Assistant -> listOf(
+        StrokePath("M11.5 4.5 H6.5 a2 2 0 0 0 -2 2 V18.5 a2 2 0 0 0 2 2 H16.5 a2 2 0 0 0 2 -2 V13.5"),
+        StrokePath("M8 12.5 H13 M8 16 H15"),
+        StrokePath("M16.5 3.5 Q16.5 7.5 20.5 7.5 Q16.5 7.5 16.5 11.5 Q16.5 7.5 12.5 7.5 Q16.5 7.5 16.5 3.5 Z", accent = true),
     )
     FortunaIcon.Plus -> listOf(
         StrokePath("M12 5 V19 M5 12 H19"),
