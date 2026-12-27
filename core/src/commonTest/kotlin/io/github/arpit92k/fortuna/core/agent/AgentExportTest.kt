@@ -88,6 +88,7 @@ class AgentExportTest {
         assertEquals("Cash", current["category"]!!.jsonPrimitive.content)
         assertEquals("GBP", current["currency"]!!.jsonPrimitive.content)
         assertEquals("active", current["status"]!!.jsonPrimitive.content)
+        assertEquals("2026-01-15", current["firstDate"]!!.jsonPrimitive.content)
         assertEquals("2026-04-15", current["lastUpdated"]!!.jsonPrimitive.content)
 
         val closed = accounts[3].jsonObject
@@ -96,6 +97,7 @@ class AgentExportTest {
 
         val foreign = root["foreignCurrencies"]!!.jsonArray.single().jsonObject
         assertEquals("USD", foreign["code"]!!.jsonPrimitive.content)
+        assertEquals("2026-02-15", foreign["earliestRateDate"]!!.jsonPrimitive.content)
         assertEquals("2026-04-15", foreign["lastRateDate"]!!.jsonPrimitive.content)
 
         val tags = root["tags"]!!.jsonArray.map { it.jsonPrimitive.content }

@@ -579,80 +579,107 @@ File-based handoff (UF-20): works with any AI assistant today while keeping Fort
 - **Tests:** About tour renders all 6 cards in order with the refreshed insights copy; empty-dashboard shortcuts open `Destination.AgentHandoff` and `Destination.Import`.
 - **Done when:** a fresh install shows the 6-card tour with the AI card at position 3, and the empty dashboard lets the user jump straight into AI assistant handoff or spreadsheet import.
 
-## Stage 8: protecting more data
+## Stage 8: backdated and historical imports
 
-### Step 38: change security settings (UF-16)
+### Step 38: AI historical imports and grouped preview (UF-20)
+
+- **Builds:** accurate, scalable multi-year historical imports via AI change files:
+  - **Richer structure context:** adds `firstDate` per account and `earliestRateDate` per foreign currency to `fortuna.structure` (still zero amounts/notes/rates) and expands `AGENT_SCHEMA_GUIDE` with historical/backdated import instructions.
+  - **Exact sequential backfill simulation & out-of-order new accounts:** simulates multi-date backfills sequentially in `checkAgentChanges` so previewed `NextAdjustment` values match `applyAgentChanges` exactly; normalizes new accounts listed with a later date in `"accounts"` when earlier historical values appear in `"values"` so the earliest date becomes the opening snapshot cleanly.
+  - **Grouped Preview UI:** groups accounts with more than 3 value entries into a collapsible summary (`Account · N values`, date range, conflicts/adjustments, `Show all` / `Hide`) so 100+ historical rows stay fast and readable.
+  - **Built:** updated `AgentExport.kt`, `AgentChanges.kt`, `AgentHandoffScreen.kt`, `strings.xml`, `AgentExportTest.kt`, `AgentChangesTest.kt`, and `AgentHandoffTest.kt`.
+- **Tests:** `firstDate`/`earliestRateDate` exported with zero amount leakage; multi-date backfill before opening and between snapshots matches preview-to-apply; out-of-order new account promotes earliest value cleanly; 12-month historical batch applies cleanly via `AgentHandoffViewModel`.
+- **Done when:** all core/app tests pass and a multi-year historical AI file previews as a collapsible per-account group and applies cleanly on the emulator.
+
+### Step 39: inline historical exchange rate on manual backdated entry (UF-06, UF-09)
+
+- **Builds:** inline `RateDialog` on S-12 Value entry when backdating a foreign-currency account earlier than its earliest recorded exchange rate, saving the historical rate and backdated value together without leaving the form.
+- **Done when:** backdating a foreign account before its earliest rate prompts inline for the historical rate and saves both atomically.
+
+### Step 40: backdated multi-account update in Periodic Update (UF-04, UF-06)
+
+- **Builds:** an opt-in backfill toggle on S-13 Update when a past date is chosen so accounts that already have newer values can be included in a backdated month-end walk (using `insertSnapshot` with automatic next-snapshot adjustment).
+- **Done when:** choosing a past date in S-13 lets the user opt in to backfill accounts with newer values and records historical entries across accounts cleanly.
+
+### Step 41: backfilling already-closed historical accounts (UF-06, UF-07, UF-20)
+
+- **Builds:** support in core and `fortuna.changes` for inserting historical snapshots strictly before a closed account's closing date without having to reopen and re-close it.
+- **Done when:** an AI change file can backfill historical dates before an already-closed account's closing date while still refusing dates on or after the closing date.
+
+## Stage 9: protecting more data
+
+### Step 42: change security settings (UF-16)
 
 - **Builds:** changing the PIN from settings with the current PIN, and replacing the recovery phrase, which shows and confirms new words. Replacing the data key too, so an old phrase or backup can no longer open new data.
 - **Done when:** after a PIN change the old PIN fails and the new one works; after replacing the phrase the old one is refused and the new one recovers the app.
 
-### Step 39: backup prompts and automatic backups (UF-12)
+### Step 43: backup prompts and automatic backups (UF-12)
 
 - **Builds:** an offer to back up after each periodic update when there are changes since the last backup. Automatic backups, off by default: an encrypted backup saved on a schedule, or after each update, to a folder the user chooses once. If the folder is synced to the user's own cloud storage, the phone uploads it; Fortuna itself still never uses the network.
 - **Done when:** finishing an update offers a backup; with automatic backups on, a new file appears in the chosen folder and restores on a fresh install.
 
-### Step 40: restore over existing data (UF-13)
+### Step 44: restore over existing data (UF-13)
 
 - **Builds:** restoring a backup on a phone that already has data, from S-17. The app says what will be replaced and offers a backup of the current data first.
 - **Done when:** a restore over existing data replaces it with the backup's, and a refused or cancelled restore leaves the current data unchanged.
 
-## Stage 9: keeping it up to date
+## Stage 10: keeping it up to date
 
-### Step 41: out-of-date markers and update reminders
+### Step 45: out-of-date markers and update reminders
 
 - **Builds:** an expected update frequency for each source, with a default, set on S-11 and the source page. Sources past it are marked on S-09. Update reminders are local notifications when an update is due; they name no amounts and no source names.
 - **Done when:** a source left past its frequency is marked, an update clears the mark, and a reminder appears when one is due and opens the app at the lock screen.
 
-### Step 42: periodic update extras (UF-04)
+### Step 46: periodic update extras (UF-04)
 
 - **Builds:** an "unchanged" action on S-14 that records the same value with nothing added; a check that asks before saving a value far from the last, such as ten times larger; and a summary after the last source, with the change since the previous update split as in the breakdown.
 - **Done when:** an update can mark a source unchanged in one tap, a likely typing mistake is caught before it is saved, and the summary's parts add up to the change.
 
-## Stage 10: insights
+## Stage 11: insights
 
-### Step 43: allocation by category (UF-10)
+### Step 47: allocation by category (UF-10)
 
 - **Builds:** net worth split by category, now and at a past date, as a chart on the net worth card, in the currency the dashboard shows.
 - **Done when:** the split adds up to total assets, debts are shown apart, and it follows the dashboard's currency choice.
 
-### Step 44: projection
+### Step 48: projection
 
 - **Builds:** where net worth is heading, from the rate of saving and growth over a chosen period of history. Worked out on the phone, shown as a dashed continuation of the chart, and clearly labelled as an estimate.
 - **Done when:** the projection follows a hand calculation on known data, and says it needs more history when there is too little.
 
-### Step 45: goals
+### Step 49: goals
 
-- **Builds:** a target for net worth, or for one source, with progress towards it and a projected date from step 44. Goals are saved with the data and included in backups.
+- **Builds:** a target for net worth, or for one source, with progress towards it and a projected date from step 48. Goals are saved with the data and included in backups.
 - **Done when:** a goal shows its progress and date, moves as values are added, and says when it is reached.
 
-### Step 46: debt payoff
+### Step 50: debt payoff
 
 - **Builds:** for a debt, the date it is paid off at the repayments recorded so far, with the interest still to pay.
 - **Done when:** the date matches a hand calculation on known repayments, and a debt with no repayments says so instead of showing a date.
 
-### Step 47: year in review
+### Step 51: year in review
 
 - **Builds:** a summary of each year: net worth at its start and end, what was put in, growth, currency effect, and the best and worst months. Offered from the Growth page.
 - **Done when:** each year's parts add up to its change, and a year with little history still reads sensibly.
 
-## Stage 11: data out and sharing
+## Stage 12: data out and sharing
 
-### Step 48: spreadsheet export
+### Step 52: spreadsheet export
 
 - **Builds:** an unencrypted copy of the data in the same layout as the import template, so a file exported can be imported again. The app says, at the point of export, that the file leaves its protection.
 - **Done when:** an export opens in a spreadsheet app, and importing it into a fresh install gives the same figures.
 
-### Step 49: share a picture of a screen (UF-17)
+### Step 53: share a picture of a screen (UF-17)
 
 - **Builds:** a share action on the dashboard, a source page, the charts and the year in review, with a preview where amounts are shown or hidden. With amounts hidden, percentages and the shape of charts stay. The app draws the picture itself and hands it to the share sheet, so it works although the app blocks screenshots.
 - **Done when:** a shared picture with amounts hidden shows no amount, and one with amounts shown matches the screen.
 
-### Step 50: home-screen widget
+### Step 54: home-screen widget
 
 - **Builds:** an optional widget with net worth and its change, amounts hidden unless the user turns them on in the app. It never shows source names, and it is empty while the app has no data.
 - **Done when:** with amounts hidden, the widget shows only the change as a percentage; turning amounts on in the app shows them; and it updates after a change in the app.
 
 ### Not planned here
 
-- **Live AI agent connectors (deferred for later):** a **local MCP server and CLI** built directly on the shared KMP `core` (for desktop/local LLM agents operating on a synced `.fortuna` backup from step 39) and **Android AppFunctions** (`androidx.appfunctions`, for on-device Android assistants gated by unlock and confirmation). Both keep the Android app offline and can be planned on top of the core once the file-based handoff and automatic backups are in place.
+- **Live AI agent connectors (deferred for later):** a **local MCP server and CLI** built directly on the shared KMP `core` (for desktop/local LLM agents operating on a synced `.fortuna` backup from step 43) and **Android AppFunctions** (`androidx.appfunctions`, for on-device Android assistants gated by unlock and confirmation). Both keep the Android app offline and can be planned on top of the core once the file-based handoff and automatic backups are in place.
 - **Network features:** automatic exchange rates and open banking from the roadmap change the app's promise that it never uses the network. They need their own design before they are planned.

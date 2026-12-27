@@ -64,12 +64,14 @@ fun Dataset.exportAgentStructure(): String {
                 category = category(source.categoryId)?.name.orEmpty(),
                 currency = source.currency.code,
                 status = source.status.toWire(),
+                firstDate = source.snapshots.earliest()?.date?.toString(),
                 lastUpdated = source.snapshots.latest()?.date?.toString(),
             )
         },
         foreignCurrencies = foreignCodes.map { currency ->
             AgentForeignCurrencyDto(
                 code = currency.code,
+                earliestRateDate = rates[currency]?.earliest()?.date?.toString(),
                 lastRateDate = rates[currency]?.latest()?.date?.toString(),
             )
         },
@@ -166,6 +168,12 @@ Rules:
 - For closing an account, "movedOut" is optional (positive amount moved out or repaid; omit for the full balance, or "0" for a write-off).
 - Every section ("categories", "rates", "accounts", "values") is optional, but include at least one change.
 
+Historical & backdated imports:
+- Any past date (up to today) is allowed in "accounts", "values" and "rates", so you can convert historical statements, spreadsheets or PDFs from any format into a single file.
+- For a new account with historical data, put its earliest date in "accounts" ("action": "add") and all later dates in "values" (if older dates appear in "values", Fortuna promotes the earliest date as the opening balance).
+- The earliest date of an account is its opening balance and must omit "added" (or set "added": "0"). When backdating earlier than an existing account's "firstDate", include historical "rates" on or before that earliest date for any foreign-currency account.
+- Already-closed historical accounts can be imported in one file: "accounts" "add" on the opening date, historical "values" in between, and "accounts" "close" on the closing date.
+
 Example:
 $AGENT_GUIDE_EXAMPLE
 """.trimIndent() + "\n"
@@ -229,12 +237,14 @@ private class AgentStructureAccountDto(
     val category: String,
     val currency: String,
     val status: AgentStatusWire,
+    val firstDate: String?,
     val lastUpdated: String?,
 )
 
 @Serializable
 private class AgentForeignCurrencyDto(
     val code: String,
+    val earliestRateDate: String?,
     val lastRateDate: String?,
 )
 

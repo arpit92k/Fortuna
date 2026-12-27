@@ -37,6 +37,7 @@ import io.github.arpit92k.fortuna.R
 import io.github.arpit92k.fortuna.core.agent.AgentChangeProblem
 import io.github.arpit92k.fortuna.core.agent.PlannedAccountChange
 import io.github.arpit92k.fortuna.core.agent.PlannedCategoryChange
+import io.github.arpit92k.fortuna.core.agent.PlannedValueChange
 import io.github.arpit92k.fortuna.core.domain.CategoryKind
 import io.github.arpit92k.fortuna.core.money.Currency
 import io.github.arpit92k.fortuna.core.rates.Rate
@@ -231,59 +232,73 @@ fun AgentHandoffScreen(
                     }
 
                     if (plan.values.isNotEmpty()) {
+                        var expandedAccounts by rememberSaveable { mutableStateOf(emptySet<String>()) }
+                        val valueGroups = plan.values.groupBy { it.account }.entries.toList()
                         PreviewSection(stringResource(R.string.agent_preview_values)) {
-                            plan.values.forEachIndexed { idx, entry ->
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val headline = if (entry.added.minorUnits != 0L) {
-                                        stringResource(
-                                            R.string.agent_preview_value_with_added,
-                                            entry.account,
-                                            formatDate(entry.date),
-                                            amount(entry.value),
-                                            change(entry.added),
-                                        )
-                                    } else {
-                                        stringResource(
-                                            R.string.agent_preview_value,
-                                            entry.account,
-                                            formatDate(entry.date),
-                                            amount(entry.value),
-                                        )
+                            valueGroups.forEachIndexed { groupIdx, (accountName, entries) ->
+                                if (entries.size <= PREVIEW_GROUP_THRESHOLD) {
+                                    entries.forEachIndexed { idx, entry ->
+                                        PreviewValueRow(entry, step.replace)
+                                        if (idx < entries.lastIndex) HorizontalDivider()
                                     }
-                                    Text(headline, style = MaterialTheme.typography.bodyMedium)
-                                    val details = buildList {
-                                        if (entry.tags.isNotEmpty()) add(entry.tags.joinToString(", "))
-                                        entry.note?.let { add(it) }
-                                    }.joinToString(" — ")
-                                    if (details.isNotEmpty()) {
-                                        Text(
-                                            details,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                } else {
+                                    val expanded = accountName in expandedAccounts
+                                    val conflictCount = entries.count { it.conflict }
+                                    val adjustments = entries.mapNotNull { it.adjustment }
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                stringResource(R.string.agent_preview_group_title, accountName, entries.size),
+                                                style = MaterialTheme.typography.titleSmall,
+                                            )
+                                            Text(
+                                                stringResource(
+                                                    R.string.agent_preview_group_range,
+                                                    formatDate(entries.first().date),
+                                                    formatDate(entries.last().date),
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (conflictCount > 0) {
+                                                Text(
+                                                    pluralStringResource(R.plurals.agent_preview_group_conflicts, conflictCount, conflictCount),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.tertiary,
+                                                )
+                                            }
+                                            for (adj in adjustments) {
+                                                Text(
+                                                    stringResource(
+                                                        R.string.agent_preview_adjustment,
+                                                        formatDate(adj.date),
+                                                        change(adj.proposed),
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                expandedAccounts = if (expanded) expandedAccounts - accountName else expandedAccounts + accountName
+                                            },
+                                            modifier = Modifier.testTag("agent-group-toggle-$accountName"),
+                                        ) {
+                                            Text(stringResource(if (expanded) R.string.agent_preview_group_hide else R.string.agent_preview_group_show))
+                                        }
                                     }
-                                    if (entry.conflict) {
-                                        Text(
-                                            stringResource(
-                                                if (step.replace) R.string.agent_preview_conflict_replace else R.string.agent_preview_conflict_skip,
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                        )
-                                    }
-                                    entry.adjustment?.let { adj ->
-                                        Text(
-                                            stringResource(
-                                                R.string.agent_preview_adjustment,
-                                                formatDate(adj.date),
-                                                change(adj.proposed),
-                                            ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                    if (expanded) {
+                                        entries.forEachIndexed { idx, entry ->
+                                            HorizontalDivider()
+                                            PreviewValueRow(entry, step.replace)
+                                        }
                                     }
                                 }
-                                if (idx < plan.values.lastIndex) HorizontalDivider()
+                                if (groupIdx < valueGroups.lastIndex) HorizontalDivider()
                             }
                         }
                     }
@@ -381,6 +396,62 @@ fun AgentHandoffScreen(
         onConfirm = { rate, _ -> onRate(currency, rate); rateFor = null },
         onDismiss = { rateFor = null },
     )
+}
+
+private const val PREVIEW_GROUP_THRESHOLD = 3
+
+@Composable
+private fun PreviewValueRow(entry: PlannedValueChange, replace: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val headline = if (entry.added.minorUnits != 0L) {
+            stringResource(
+                R.string.agent_preview_value_with_added,
+                entry.account,
+                formatDate(entry.date),
+                amount(entry.value),
+                change(entry.added),
+            )
+        } else {
+            stringResource(
+                R.string.agent_preview_value,
+                entry.account,
+                formatDate(entry.date),
+                amount(entry.value),
+            )
+        }
+        Text(headline, style = MaterialTheme.typography.bodyMedium)
+        val details = buildList {
+            if (entry.tags.isNotEmpty()) add(entry.tags.joinToString(", "))
+            entry.note?.let { add(it) }
+        }.joinToString(" — ")
+        if (details.isNotEmpty()) {
+            Text(
+                details,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (entry.conflict) {
+            Text(
+                stringResource(
+                    if (replace) R.string.agent_preview_conflict_replace else R.string.agent_preview_conflict_skip,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+        }
+        entry.adjustment?.let { adj ->
+            Text(
+                stringResource(
+                    R.string.agent_preview_adjustment,
+                    formatDate(adj.date),
+                    change(adj.proposed),
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

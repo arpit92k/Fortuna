@@ -306,4 +306,88 @@ class AgentChangesTest {
         assertEquals(gbp(0), updated.snapshots.on(jan)!!.amountAdded)
         assertEquals(gbp(50_000), updated.snapshots.on(feb)!!.amountAdded)
     }
+
+    @Test
+    fun multiDateBackfillBeforeExistingOpeningComputesExactSequentialAdjustment() {
+        val data = seeded()
+        // Current Account already starts on 2026-01-15 (£5,000) and 2026-04-15 (£9,000, added £3,500).
+        // Backfill three 2025 dates before opening + two dates between Jan and Apr.
+        val json = """
+        {
+          "kind": "fortuna.changes",
+          "schemaVersion": 1,
+          "values": [
+            { "account": "Current Account", "date": "2025-10-15", "value": "2000.00" },
+            { "account": "Current Account", "date": "2025-11-15", "value": "3100.00", "added": "1000.00" },
+            { "account": "Current Account", "date": "2025-12-15", "value": "4200.00", "added": "1000.00" },
+            { "account": "Current Account", "date": "2026-02-15", "value": "6500.00", "added": "1200.00" },
+            { "account": "Current Account", "date": "2026-03-15", "value": "7800.00", "added": "1100.00" }
+          ]
+        }
+        """.trimIndent()
+
+        val plan = data.ready(json)
+        // Preview must report ONLY the final cumulative adjustment for each existing later date:
+        // - 2026-01-15: £5,000 - £2,000 - £1,000 - £1,000 = £1,000
+        // - 2026-04-15: £3,500 - £1,200 - £1,100 = £1,200
+        val adjustments = plan.values.mapNotNull { it.adjustment }.associateBy { it.date }
+        assertEquals(setOf(jan, apr), adjustments.keys)
+        assertEquals(gbp(100_000), adjustments.getValue(jan).proposed)
+        assertEquals(gbp(120_000), adjustments.getValue(apr).proposed)
+
+        val updated = data.applyAgentChanges(plan, today = today).dataset().source(SourceId(6))!!
+        assertEquals(LocalDate(2025, 10, 15), updated.snapshots.earliest()!!.date)
+        assertEquals(gbp(0), updated.snapshots.on(LocalDate(2025, 10, 15))!!.amountAdded)
+        assertEquals(gbp(100_000), updated.snapshots.on(jan)!!.amountAdded, "applied Jan adjustment matches preview")
+        assertEquals(gbp(120_000), updated.snapshots.on(apr)!!.amountAdded, "applied Apr adjustment matches preview")
+    }
+
+    @Test
+    fun outOfOrderNewAccountPromotesEarliestHistoricalValueAsOpening() {
+        val data = seeded()
+        // AI lists the new account with its current balance on 2026-04-15, plus older historical rows in values.
+        val json = """
+        {
+          "kind": "fortuna.changes",
+          "schemaVersion": 1,
+          "rates": [
+            { "date": "2024-01-15", "unit": "USD", "quote": "GBP", "rate": "0.79" }
+          ],
+          "accounts": [
+            {
+              "action": "add",
+              "name": "US Brokerage",
+              "category": "Investments",
+              "currency": "USD",
+              "date": "2026-04-15",
+              "value": "15000.00",
+              "note": "Current summary"
+            }
+          ],
+          "values": [
+            { "account": "US Brokerage", "date": "2024-01-15", "value": "5000.00", "note": "Started investing", "tags": ["Kickoff"] },
+            { "account": "US Brokerage", "date": "2025-01-15", "value": "9500.00", "added": "3000.00" }
+          ]
+        }
+        """.trimIndent()
+
+        val plan = data.ready(json)
+        assertTrue(plan.ratesNeeded.isEmpty(), "2024-01-15 USD rate covers the promoted opening date")
+        val addedAccount = assertIs<PlannedAccountChange.Add>(plan.accounts.single())
+        assertEquals(LocalDate(2024, 1, 15), addedAccount.date)
+        assertEquals(usd(500_000), addedAccount.value)
+        assertEquals(listOf("Kickoff"), addedAccount.tags)
+        assertEquals(listOf(LocalDate(2025, 1, 15), apr), plan.values.map { it.date })
+        assertTrue(plan.values.all { it.adjustment == null }, "no bogus backfill adjustment on normalized new account")
+
+        val updated = data.applyAgentChanges(plan, today = today).dataset()
+        val brokerage = updated.sources.first { it.name == "US Brokerage" }
+        assertEquals(LocalDate(2024, 1, 15), brokerage.snapshots.earliest()!!.date)
+        assertEquals(usd(500_000), brokerage.snapshots.on(LocalDate(2024, 1, 15))!!.value)
+        assertEquals(listOf("Kickoff"), brokerage.snapshots.on(LocalDate(2024, 1, 15))!!.tags)
+        assertEquals(usd(950_000), brokerage.snapshots.on(LocalDate(2025, 1, 15))!!.value)
+        assertEquals(usd(300_000), brokerage.snapshots.on(LocalDate(2025, 1, 15))!!.amountAdded)
+        assertEquals(usd(1_500_000), brokerage.snapshots.on(apr)!!.value)
+        assertEquals(usd(0), brokerage.snapshots.on(apr)!!.amountAdded)
+    }
 }

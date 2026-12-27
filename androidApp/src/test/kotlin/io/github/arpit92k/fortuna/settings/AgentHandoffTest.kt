@@ -322,4 +322,49 @@ class AgentHandoffTest {
         assertEquals(AgentHandoffStep.Done(appliedChanges = 1), agent.step.value)
         assertEquals(Money(575_000, pounds), dashboard.ui.value!!.netWorth)
     }
+
+    @Test
+    fun importsMultiYearHistoricalBatchWithSequentialBackfillAdjustments() = runTest(dispatcher) {
+        core.run {
+            record { data, today -> data.addSource("Global ISA", CategoryId(2), LocalDate(2026, 1, 15), Money(1_000_000, pounds), today) }
+        }
+        advanceUntilIdle()
+
+        val valuesJson = (1..12).joinToString(",\n") { m ->
+            val month = m.toString().padStart(2, '0')
+            val balance = 4000 + m * 450
+            val added = if (m == 1) "0" else "400.00"
+            """{ "account": "Global ISA", "date": "2025-$month-15", "value": "$balance.00", "added": "$added" }"""
+        }
+        val json = """
+        {
+          "kind": "fortuna.changes",
+          "schemaVersion": 1,
+          "values": [
+            $valuesJson
+          ]
+        }
+        """.trimIndent()
+        files.saved["content://history-12m"] = json.encodeToByteArray()
+
+        agent.fileChosen("content://history-12m")
+        advanceUntilIdle()
+
+        val preview = assertIs<AgentHandoffStep.Preview>(agent.step.value)
+        assertEquals(12, preview.plan.values.size)
+        // Jan 2026 opening (£10,000) minus Jan 2025 opening (£4,450) minus 11 * £400 (£4,400) = £1,150.
+        val adjustments = preview.plan.values.mapNotNull { it.adjustment }
+        assertEquals(1, adjustments.size)
+        assertEquals(LocalDate(2026, 1, 15), adjustments.single().date)
+        assertEquals(Money(115_000, pounds), adjustments.single().proposed)
+
+        agent.confirm()
+        advanceUntilIdle()
+
+        assertEquals(AgentHandoffStep.Done(appliedChanges = 12), agent.step.value)
+        val isa = core.dataset.value!!.sources.first { it.name == "Global ISA" }
+        assertEquals(13, isa.snapshots.size)
+        assertEquals(LocalDate(2025, 1, 15), isa.snapshots.earliest()!!.date)
+        assertEquals(Money(115_000, pounds), isa.snapshots.on(LocalDate(2026, 1, 15))!!.amountAdded)
+    }
 }
