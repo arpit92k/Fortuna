@@ -27,6 +27,7 @@ import io.github.arpit92k.fortuna.platform.AppFocus
 import io.github.arpit92k.fortuna.platform.deviceInfo
 import io.github.arpit92k.fortuna.report.BugReportViewModel
 import io.github.arpit92k.fortuna.navigation.Navigator
+import io.github.arpit92k.fortuna.settings.AgentHandoffViewModel
 import io.github.arpit92k.fortuna.settings.BackupViewModel
 import io.github.arpit92k.fortuna.settings.CurrenciesViewModel
 import io.github.arpit92k.fortuna.settings.CategoriesViewModel
@@ -111,6 +112,7 @@ class MainActivity : FragmentActivity() {
                 report = viewModel { BugReportViewModel((application as FortunaApplication).crashes, deviceInfo()) },
                 categories = viewModel { CategoriesViewModel(core) },
                 importer = viewModel { ImportViewModel(core, files) },
+                agentHandoff = viewModel { AgentHandoffViewModel(core, files) },
             )
             Box {
                 FortunaApp(core, screens)

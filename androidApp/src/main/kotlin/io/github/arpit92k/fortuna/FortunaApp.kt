@@ -47,6 +47,8 @@ import io.github.arpit92k.fortuna.lock.RecoverViewModel
 import io.github.arpit92k.fortuna.navigation.Destination
 import io.github.arpit92k.fortuna.navigation.Navigator
 import io.github.arpit92k.fortuna.navigation.entersValue
+import io.github.arpit92k.fortuna.settings.AgentHandoffScreen
+import io.github.arpit92k.fortuna.settings.AgentHandoffViewModel
 import io.github.arpit92k.fortuna.settings.ClosedSourcesScreen
 import io.github.arpit92k.fortuna.settings.CategoriesScreen
 import io.github.arpit92k.fortuna.settings.ImportScreen
@@ -99,6 +101,7 @@ class Screens(
     val biometrics: BiometricsViewModel,
     val categories: CategoriesViewModel? = null,
     val importer: ImportViewModel? = null,
+    val agentHandoff: AgentHandoffViewModel? = null,
 )
 
 /**
@@ -359,6 +362,7 @@ private fun UnlockedApp(core: Core, screens: Screens) {
             onClosed = { navigator.open(Destination.ClosedSources) },
             onCategories = { navigator.open(Destination.Categories) },
             onImport = { navigator.open(Destination.Import) },
+            onAgentHandoff = { navigator.open(Destination.AgentHandoff) },
             onAbout = { navigator.open(Destination.About()) },
             onBack = tryLeave,
         )
@@ -382,6 +386,35 @@ private fun UnlockedApp(core: Core, screens: Screens) {
                 onRate = importer::rate,
                 onConfirm = importer::confirm,
                 onReset = importer::reset,
+                onBack = tryLeave,
+            )
+        }
+        Destination.AgentHandoff -> {
+            val agent = screens.agentHandoff ?: return
+            val step by agent.step.collectAsState()
+            val base = dataset?.baseCurrency ?: return
+            val today = java.time.LocalDate.now().toKotlinLocalDate()
+            val saveStructure = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(JSON_TYPE)) { uri ->
+                agent.saveStructure(uri?.toString())
+            }
+            val saveSnapshot = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(JSON_TYPE)) { uri ->
+                agent.saveSnapshot(uri?.toString())
+            }
+            val chooseFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                agent.fileChosen(uri?.toString())
+            }
+            AgentHandoffScreen(
+                step = step,
+                base = base,
+                schemaGuide = agent.schemaGuide,
+                onSaveStructure = { saveStructure.launch(agent.structureFileName(today)) },
+                onSaveSnapshot = { saveSnapshot.launch(agent.snapshotFileName(today)) },
+                onGuideCopied = agent::guideCopied,
+                onChooseFile = { chooseFile.launch(arrayOf(JSON_TYPE, "text/*", "application/octet-stream")) },
+                onReplace = agent::replace,
+                onRate = agent::rate,
+                onConfirm = agent::confirm,
+                onReset = agent::reset,
                 onBack = tryLeave,
             )
         }
@@ -516,6 +549,7 @@ private fun UnlockedApp(core: Core, screens: Screens) {
 /** A backup is not a type the phone knows, so it is saved as plain bytes. */
 private const val BACKUP_TYPE = "application/octet-stream"
 private const val CSV_TYPE = "text/csv"
+private const val JSON_TYPE = "application/json"
 
 /** Whether [current] has something typed and not saved, which leaving would lose. */
 private fun hasUnsavedInput(current: Destination, screens: Screens): Boolean = when (current) {
@@ -539,6 +573,7 @@ private fun leave(current: Destination, screens: Screens) {
         }
         Destination.Categories -> screens.categories?.clearProblem()
         Destination.Import -> screens.importer?.reset()
+        Destination.AgentHandoff -> screens.agentHandoff?.reset()
         Destination.Backup -> screens.backup.clearMessage()
         // Done, Skip or back: the tour is not shown again.
         is Destination.About -> screens.about.markSeen()
