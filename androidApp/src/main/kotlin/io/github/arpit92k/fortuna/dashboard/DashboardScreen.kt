@@ -91,6 +91,8 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     onShowIn: (Currency) -> Unit = {},
     onToggleZero: () -> Unit = {},
+    onAgentHandoff: () -> Unit = {},
+    onImport: () -> Unit = {},
 ) {
     val hidden = LocalAmountsHidden.current
     Scaffold(
@@ -145,7 +147,7 @@ fun DashboardScreen(
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             when {
                 ui == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                ui.empty -> EmptyDashboard(onAddSource)
+                ui.empty -> EmptyDashboard(onAddSource, onAgentHandoff, onImport)
                 WidthClass.of(maxWidth) == WidthClass.EXPANDED -> Row(
                     Modifier.fillMaxSize().padding(horizontal = 24.dp).testTag("dashboard-side-by-side"),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -178,8 +180,15 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun EmptyDashboard(onAddSource: () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(24.dp).testTag("dashboard-empty"), contentAlignment = Alignment.Center) {
+private fun EmptyDashboard(
+    onAddSource: () -> Unit,
+    onAgentHandoff: () -> Unit,
+    onImport: () -> Unit,
+) {
+    Box(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).testTag("dashboard-empty"),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             Modifier.widthIn(max = ReadableWidth),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -191,6 +200,17 @@ private fun EmptyDashboard(onAddSource: () -> Unit) {
             Button(onClick = onAddSource, modifier = Modifier.testTag("add-first-source")) {
                 ButtonIcon(FortunaIcon.Plus)
                 Text(stringResource(R.string.dashboard_add_first))
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(onClick = onAgentHandoff, modifier = Modifier.testTag("empty-agent-handoff")) {
+                    Text(stringResource(R.string.dashboard_empty_agent))
+                }
+                TextButton(onClick = onImport, modifier = Modifier.testTag("empty-import")) {
+                    Text(stringResource(R.string.dashboard_empty_import))
+                }
             }
         }
     }
