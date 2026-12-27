@@ -42,6 +42,7 @@ fun LockScreen(
     onBiometric: () -> Unit = {},
     onShown: () -> Unit = {},
     onEnableAfterUnlock: (Boolean) -> Unit = {},
+    pendingShare: Boolean = false,
 ) {
     // Each time the lock screen comes to the front, it asks for a fingerprint by itself, once per lock.
     LifecycleResumeEffect(Unit) {
@@ -54,7 +55,10 @@ fun LockScreen(
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 IconTile(FortunaIcon.Lock)
                 Text(stringResource(R.string.lock_title), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.lock_body), style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    stringResource(if (pendingShare) R.string.lock_body_shared_file else R.string.lock_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
                 when (ui.message) {
                     LockMessage.WRONG_PIN -> Problem(stringResource(R.string.lock_wrong_pin))
                     LockMessage.NOT_THIS_DEVICE -> Problem(stringResource(R.string.lock_not_this_device))

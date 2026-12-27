@@ -16,6 +16,7 @@ import io.github.arpit92k.fortuna.core.rates.Rate
 import io.github.arpit92k.fortuna.core.recording.RecordingResult
 import io.github.arpit92k.fortuna.platform.DocumentFiles
 import io.github.arpit92k.fortuna.platform.FileTooLargeException
+import io.github.arpit92k.fortuna.platform.IncomingAgentPayload
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,6 +73,9 @@ class AgentHandoffViewModel(
     private val mutableStep = MutableStateFlow<AgentHandoffStep>(AgentHandoffStep.Start())
     val step: StateFlow<AgentHandoffStep> = mutableStep.asStateFlow()
 
+    private val mutablePendingIncoming = MutableStateFlow<IncomingAgentPayload?>(null)
+    val pendingIncoming: StateFlow<IncomingAgentPayload?> = mutablePendingIncoming.asStateFlow()
+
     val schemaGuide: String = AGENT_SCHEMA_GUIDE
 
     fun structureFileName(today: LocalDate): String = "Fortuna structure $today.json"
@@ -113,6 +117,28 @@ class AgentHandoffViewModel(
         mutableStep.update { if (it is AgentHandoffStep.Start && !it.working) AgentHandoffStep.Start(AgentHandoffMessage.GUIDE_COPIED) else it }
     }
 
+    /**
+     * Holds a shared or opened change-request file/text until Fortuna is unlocked
+     * (UF-20, step 36). Performs no file I/O and touches nothing in the core.
+     */
+    fun queueIncoming(payload: IncomingAgentPayload) {
+        mutablePendingIncoming.value = payload
+    }
+
+    /**
+     * Takes any queued incoming payload once Fortuna is unlocked and starts
+     * validating it for preview. Returns true if a payload was waiting.
+     */
+    fun consumeIncoming(): Boolean {
+        val payload = mutablePendingIncoming.value ?: return false
+        mutablePendingIncoming.value = null
+        when (payload) {
+            is IncomingAgentPayload.UriLocation -> fileChosen(payload.uri)
+            is IncomingAgentPayload.Text -> textChosen(payload.text)
+        }
+        return true
+    }
+
     /** Reads and validates a change-request file picked by the user. */
     fun fileChosen(location: String?) {
         if (location == null) return
@@ -131,11 +157,25 @@ class AgentHandoffViewModel(
                 mutableStep.value = AgentHandoffStep.Start(AgentHandoffMessage.CANNOT_READ)
                 return@launch
             }
-            val check = core.run { read { data, today -> data.checkAgentChanges(text, today) } }
-            mutableStep.value = when (check) {
-                is AgentChangeCheck.Ready -> AgentHandoffStep.Preview(check.plan)
-                is AgentChangeCheck.Problems -> AgentHandoffStep.Problems(check.problems)
-            }
+            validateText(text)
+        }
+    }
+
+    /** Validates change-request JSON text shared directly into Fortuna. */
+    fun textChosen(text: String) {
+        if (text.encodeToByteArray().size > MAX_AGENT_BYTES) {
+            mutableStep.value = AgentHandoffStep.Start(AgentHandoffMessage.CANNOT_READ)
+            return
+        }
+        mutableStep.value = AgentHandoffStep.Start(working = true)
+        viewModelScope.launch { validateText(text) }
+    }
+
+    private suspend fun validateText(text: String) {
+        val check = core.run { read { data, today -> data.checkAgentChanges(text, today) } }
+        mutableStep.value = when (check) {
+            is AgentChangeCheck.Ready -> AgentHandoffStep.Preview(check.plan)
+            is AgentChangeCheck.Problems -> AgentHandoffStep.Problems(check.problems)
         }
     }
 

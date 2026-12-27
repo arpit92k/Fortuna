@@ -2,9 +2,12 @@ package io.github.arpit92k.fortuna
 
 import io.github.arpit92k.fortuna.about.AboutViewModel
 import io.github.arpit92k.fortuna.dashboard.ZeroAccountsViewModel
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,7 +27,9 @@ import io.github.arpit92k.fortuna.lock.RecoverViewModel
 import io.github.arpit92k.fortuna.platform.AndroidDisplayPreferences
 import io.github.arpit92k.fortuna.platform.AndroidDocumentFiles
 import io.github.arpit92k.fortuna.platform.AppFocus
+import io.github.arpit92k.fortuna.platform.IncomingAgentPayload
 import io.github.arpit92k.fortuna.platform.deviceInfo
+import io.github.arpit92k.fortuna.platform.incomingPayloadFrom
 import io.github.arpit92k.fortuna.report.BugReportViewModel
 import io.github.arpit92k.fortuna.navigation.Navigator
 import io.github.arpit92k.fortuna.settings.AgentHandoffViewModel
@@ -38,6 +43,7 @@ import io.github.arpit92k.fortuna.source.AddSourceViewModel
 import io.github.arpit92k.fortuna.source.SourcePageViewModel
 import io.github.arpit92k.fortuna.source.ValueEntryViewModel
 import io.github.arpit92k.fortuna.update.UpdateViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.Locale
 
 // A FragmentActivity, because Android's biometric prompt is shown as a fragment.
@@ -47,6 +53,9 @@ class MainActivity : FragmentActivity() {
     private var resumed by mutableStateOf(false)
     private var focusLost by mutableStateOf(false)
     private var splitScreen by mutableStateOf(false)
+
+    // Incoming Share-to-Fortuna URI or text waiting to be handed to AgentHandoffViewModel.
+    private val pendingShare = MutableStateFlow<IncomingAgentPayload?>(null)
 
     /**
      * Covered while not in front, so the app switcher never shows figures. In split
@@ -70,8 +79,17 @@ class MainActivity : FragmentActivity() {
         splitScreen = isInMultiWindowMode
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingPayloadFrom(intent)?.let { pendingShare.value = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            incomingPayloadFrom(intent)?.let { pendingShare.value = it }
+        }
         // In the released app, figures never appear in the app switcher or in
         // screenshots and screen recordings. Debug builds allow them, so the
         // screens can be captured while the app is developed. The recovery
@@ -92,6 +110,13 @@ class MainActivity : FragmentActivity() {
         setContent {
             // Scoped to the activity, so folding, unfolding and rotating keep what was typed.
             val zeroAccounts = viewModel { ZeroAccountsViewModel(display) }
+            val agentHandoff = viewModel { AgentHandoffViewModel(core, files) }
+            val incoming by pendingShare.collectAsState()
+            LaunchedEffect(incoming) {
+                val payload = incoming ?: return@LaunchedEffect
+                agentHandoff.queueIncoming(payload)
+                pendingShare.value = null
+            }
             val screens = Screens(
                 setup = viewModel { SetupViewModel(core, suggestedCurrency = regionCurrency()) },
                 restore = viewModel { RestoreViewModel(core, files) },
@@ -112,7 +137,7 @@ class MainActivity : FragmentActivity() {
                 report = viewModel { BugReportViewModel((application as FortunaApplication).crashes, deviceInfo()) },
                 categories = viewModel { CategoriesViewModel(core) },
                 importer = viewModel { ImportViewModel(core, files) },
-                agentHandoff = viewModel { AgentHandoffViewModel(core, files) },
+                agentHandoff = agentHandoff,
             )
             Box {
                 FortunaApp(core, screens)

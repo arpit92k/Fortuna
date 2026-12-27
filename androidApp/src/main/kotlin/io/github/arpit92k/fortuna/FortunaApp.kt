@@ -144,6 +144,7 @@ fun FortunaApp(core: Core, screens: Screens) {
                     } else {
                         val ui by screens.lock.ui.collectAsState()
                         val biometrics by screens.biometrics.ui.collectAsState()
+                        val pendingShare = screens.agentHandoff?.pendingIncoming?.collectAsState()?.value != null
                         LockScreen(
                             ui,
                             onDigit = screens.lock::digit,
@@ -158,6 +159,7 @@ fun FortunaApp(core: Core, screens: Screens) {
                                 screens.biometrics.refresh()
                                 screens.biometrics.lockScreenShown()
                             },
+                            pendingShare = pendingShare,
                         )
                     }
                 }
@@ -224,6 +226,16 @@ private fun UnlockedApp(core: Core, screens: Screens) {
     // The tour of what the app does, once, the first time it is open.
     LaunchedEffect(Unit) {
         if (!screens.about.seen) navigator.open(Destination.About(firstRun = true))
+    }
+
+    // Share-to-Fortuna (UF-20, step 36): consume any queued file or text once unlocked
+    // and open straight into the AI assistant preview screen.
+    val incomingShare = screens.agentHandoff?.pendingIncoming?.collectAsState()?.value
+    LaunchedEffect(incomingShare) {
+        val agent = screens.agentHandoff ?: return@LaunchedEffect
+        if (incomingShare != null && agent.consumeIncoming()) {
+            navigator.open(Destination.AgentHandoff)
+        }
     }
 
     val dashboard: @Composable (Modifier) -> Unit = { modifier ->
