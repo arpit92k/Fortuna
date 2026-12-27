@@ -6,9 +6,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -17,11 +23,16 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.arpit92k.fortuna.R
+import io.github.arpit92k.fortuna.core.dated.Dated
+import io.github.arpit92k.fortuna.core.money.Currency
+import io.github.arpit92k.fortuna.core.rates.Rate
 import io.github.arpit92k.fortuna.setup.Problem
 import io.github.arpit92k.fortuna.ui.AdaptiveScreen
 import io.github.arpit92k.fortuna.ui.DateButton
+import io.github.arpit92k.fortuna.ui.RateDialog
 import io.github.arpit92k.fortuna.ui.TagPicker
 import io.github.arpit92k.fortuna.ui.formatDate
+import io.github.arpit92k.fortuna.ui.formatRate
 import io.github.arpit92k.fortuna.ui.change
 import io.github.arpit92k.fortuna.core.recording.NextAdjustment
 import kotlinx.datetime.LocalDate
@@ -50,11 +61,16 @@ fun ValueEntryScreen(
     availableTags: List<String> = emptyList(),
     onToggleTag: (String) -> Unit = {},
     onAddTag: (String) -> Unit = {},
+    base: Currency? = null,
+    rateInUse: Dated<Rate>? = null,
+    onRate: (Rate?) -> Unit = {},
     onBack: (() -> Unit)? = null,
 ) {
     val date = editing ?: form.date ?: source.today
     // On or before the opening value's date, it is the opening value, with nothing added.
     val opening = date <= source.opening
+    val foreignBackdatedOpening = editing == null && base != null && source.currency != base && date < source.opening
+    var enteringRate by rememberSaveable { mutableStateOf(false) }
     AdaptiveScreen(
         // Leaving without saving forgets what was typed, as the system back does.
         onBack = onBack,
@@ -115,6 +131,31 @@ fun ValueEntryScreen(
                 } else {
                     Text(stringResource(R.string.value_date, formatDate(editing)), style = MaterialTheme.typography.bodyLarge)
                 }
+                if (foreignBackdatedOpening) {
+                    val rate = form.rate
+                    when {
+                        rateInUse != null -> Text(
+                            stringResource(R.string.add_source_rate_in_use, formatRate(rateInUse.value), formatDate(rateInUse.date)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("value-rate-in-use"),
+                        )
+                        rate != null -> TextButton(
+                            onClick = { enteringRate = true },
+                            enabled = !form.saving,
+                            modifier = Modifier.testTag("value-rate"),
+                        ) {
+                            Text(stringResource(R.string.add_source_rate_entered, formatRate(rate)))
+                        }
+                        else -> OutlinedButton(
+                            onClick = { enteringRate = true },
+                            enabled = !form.saving,
+                            modifier = Modifier.fillMaxWidth().testTag("value-rate"),
+                        ) {
+                            Text(stringResource(R.string.add_source_rate_needed, formatDate(date)))
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = form.note,
                     onValueChange = onNote,
@@ -146,6 +187,20 @@ fun ValueEntryScreen(
             confirm = stringResource(R.string.value_replace),
             onConfirm = onReplace,
             onDismiss = onKeep,
+        )
+    }
+    if (enteringRate && foreignBackdatedOpening) {
+        RateDialog(
+            title = stringResource(R.string.add_source_rate_title, source.currency.code),
+            foreign = source.currency,
+            base = base,
+            date = date,
+            initial = form.rate,
+            onConfirm = { rate, _ ->
+                onRate(rate)
+                enteringRate = false
+            },
+            onDismiss = { enteringRate = false },
         )
     }
 }

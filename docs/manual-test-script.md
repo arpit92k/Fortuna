@@ -24,6 +24,7 @@ Run the sections in order: each starts where the one before left off. Tick a lin
 - [ ] Add a second: a credit card, Debt, with a past date. Net worth falls by what is owed, and the card's row says it is owed.
 - [ ] A date in the future is refused. An amount with too many decimal places is refused.
 - [ ] Add a third in another currency. It asks for a rate first; after it, the row shows both currencies, and the totals count it in the base currency.
+- [ ] On that foreign account, record a backdated value earlier than its opening date (before any recorded exchange rate): S-12 prompts inline to enter the historical exchange rate for that date, shows the next-value adjustment, and saves both the rate and backdated value together.
 - [ ] Adding another account, the currency list starts with the base currency, then the currencies already in use.
 - [ ] Add a fourth, an ISA in Investments, worth 12,000 with 2,000 under "Gain or loss so far". The dashboard's "Since start" shows +2,000 and its percentage. A loss typed with a minus sign shows as a loss.
 - [ ] The date button opens a calendar only, with no pencil to type a date, and the form behind it does not move.

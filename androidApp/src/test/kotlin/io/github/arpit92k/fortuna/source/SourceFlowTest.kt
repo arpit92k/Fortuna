@@ -6,6 +6,8 @@ import io.github.arpit92k.fortuna.core.domain.CategoryId
 import io.github.arpit92k.fortuna.core.domain.SourceId
 import io.github.arpit92k.fortuna.core.money.Currency
 import io.github.arpit92k.fortuna.core.money.Money
+import io.github.arpit92k.fortuna.core.rates.Rate
+import io.github.arpit92k.fortuna.core.rates.RateParseResult
 import io.github.arpit92k.fortuna.core.recording.RecordingResult
 import io.github.arpit92k.fortuna.core.recording.addSource
 import io.github.arpit92k.fortuna.dashboard.DashboardViewModel
@@ -349,5 +351,47 @@ class SourceFlowTest {
         advanceUntilIdle()
         assertEquals("Savings", page.reopenRefused.value)
         assertEquals(april, show(savings).closedOn)
+    }
+
+    @Test
+    fun backdatingForeignAccountBeforeEarliestRatePromptsAndSavesInlineRateAtomically() = runTest(dispatcher) {
+        val dollars = Currency.forCode("USD")!!
+        val janRate = assertIs<RateParseResult.Success>(Rate.parse("0.79", dollars, pounds)).rate
+        val decRate = assertIs<RateParseResult.Success>(Rate.parse("0.82", dollars, pounds)).rate
+        val dec = LocalDate(2025, 12, 15)
+
+        val usdId = core.run {
+            record { data, today ->
+                data.addSource("US ETF", CategoryId(2), january, Money(500_000, dollars), today, rate = janRate)
+            }
+        }.let { assertIs<RecordingResult.Success>(it).dataset.sources.last().id }
+        advanceUntilIdle()
+
+        val src = source(usdId)
+        entry.open(src, null, null, null)
+        entry.value("4000")
+        entry.date(dec)
+        // First save without an inline historical rate reports RATE_NEEDED immediately.
+        var saved = false
+        entry.save(src, null) { saved = true }
+        advanceUntilIdle()
+        assertFalse(saved)
+        assertEquals(ValueEntryProblem.RATE_NEEDED, entry.form.value.problem)
+
+        // Supply the historical rate inline: first save shows NextAdjustment, second saves both atomically.
+        entry.rate(decRate)
+        assertNull(entry.form.value.problem)
+        assertTrue(entry.hasChanges)
+        entry.save(src, null) { saved = true }
+        advanceUntilIdle()
+        assertFalse(saved)
+        assertEquals(january, assertNotNull(entry.form.value.adjustment).date)
+
+        entry.save(src, null) { saved = true }
+        advanceUntilIdle()
+        assertTrue(saved)
+        assertEquals(decRate, core.dataset.value!!.rates[dollars]!!.on(dec))
+        assertEquals(dec, core.dataset.value!!.source(usdId)!!.snapshots.earliest()!!.date)
+        assertEquals(Money(400_000, dollars), core.dataset.value!!.source(usdId)!!.snapshots.on(dec)!!.value)
     }
 }
