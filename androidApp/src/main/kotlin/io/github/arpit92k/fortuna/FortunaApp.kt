@@ -338,6 +338,7 @@ private fun UnlockedApp(core: Core, screens: Screens) {
                     screens.update.start()
                     navigator.open(Destination.UpdateStep)
                 },
+                onIncludeBackfill = screens.update::includeBackfill,
                 onBack = tryLeave,
             )
         }

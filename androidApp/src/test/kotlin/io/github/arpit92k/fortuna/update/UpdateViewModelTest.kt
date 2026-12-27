@@ -236,4 +236,75 @@ class UpdateViewModelTest {
         advanceUntilIdle()
         assertFalse(update.hasInput, "saved")
     }
+
+    @Test
+    fun backdatedUpdateOptInBackfillsAccountsWithNewerValuesAndAdjustsNextDeposit() = runTest(dispatcher) {
+        setUp()
+        // Current account already has Jan (£2,500) and Feb (£2,600, added £0).
+        // Add an April snapshot to Mortgage (£175k, added -£5k) and Pension (£42k, added £1k).
+        core.run {
+            record { d, today -> d.addSnapshot(mortgage, april, gbp(17_500_000), gbp(-500_000), today) }
+            record { d, today -> d.addSnapshot(pension, april, gbp(4_200_000), gbp(100_000), today) }
+        }
+        advanceUntilIdle()
+
+        val midFeb = LocalDate(2026, 2, 15)
+        prepare(midFeb)
+        // Without backfill mode, every account is left out because all have values after Feb 15.
+        val beforeToggle = assertNotNull(update.ui.value.plan)
+        assertEquals(0, beforeToggle.due.size)
+        assertEquals(3, beforeToggle.backfillAvailable)
+
+        // Opting in includes all 3 accounts for backfilling on Feb 15.
+        update.includeBackfill(true)
+        advanceUntilIdle()
+        val plan = assertNotNull(update.ui.value.plan)
+        assertEquals(3, plan.due.size)
+        assertTrue(plan.due.all { it.isBackfill && !it.isOpeningBackfill })
+
+        update.start()
+        // Current account (latest Feb 28 comes first in oldest-latest order)
+        assertEquals("Current account", currentName())
+        assertEquals(january, update.ui.value.current!!.lastDate, "reference is the snapshot before Feb 15")
+        enter("2,550", added = "40")
+
+        // Mortgage: backfilling -£2,000 repayment on Feb 15 adjusts April's -£5,000 repayment to -£3,000.
+        assertEquals("Mortgage", currentName())
+        enter("178,000", added = "-2,000")
+
+        // Skip Pension to test resuming cleanly.
+        assertEquals("Pension", currentName())
+        update.skip()
+        assertNull(update.ui.value.current)
+
+        assertEquals(gbp(255_000), valueOn(account, midFeb))
+        assertEquals(gbp(17_800_000), valueOn(mortgage, midFeb))
+        val mortgageApril = core.run { read { d, _ -> d.source(mortgage)!!.snapshots.on(april)!! } }
+        assertEquals(gbp(-300_000), mortgageApril.amountAdded, "April repayment adjusted automatically")
+
+        // Resuming on Feb 15 with backfill on offers only Pension.
+        update.stop()
+        prepare(midFeb)
+        assertEquals(listOf("Pension"), update.ui.value.plan!!.due.map { it.name })
+        assertEquals(2, update.ui.value.plan!!.leftOut)
+    }
+
+    @Test
+    fun backdatedUpdateBeforeOpeningTreatsValueAsNewOpeningWithNothingAdded() = runTest(dispatcher) {
+        setUp()
+        val dec = LocalDate(2025, 12, 15)
+        prepare(dec)
+        update.includeBackfill(true)
+        advanceUntilIdle()
+
+        val plan = assertNotNull(update.ui.value.plan)
+        assertTrue(plan.due.all { it.isBackfill && it.isOpeningBackfill && it.referenceIsNext })
+        assertEquals(january, plan.due.first().lastDate, "shows next snapshot when before opening")
+
+        update.start()
+        enter("179,000", added = "999") // ignored because opening has nothing added
+        val decSnap = core.run { read { d, _ -> d.source(mortgage)!!.snapshots.on(dec)!! } }
+        assertEquals(gbp(17_900_000), decSnap.value)
+        assertEquals(gbp(0), decSnap.amountAdded, "new opening snapshot always has zero added")
+    }
 }

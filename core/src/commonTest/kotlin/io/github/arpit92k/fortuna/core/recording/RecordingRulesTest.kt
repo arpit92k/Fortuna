@@ -634,4 +634,34 @@ class RecordingRulesTest {
             withBoth.insertSnapshot(brokerage, earlier, usd(400_000), usd(0), today, rate = rate("0.85", euros, pounds)).error(),
         )
     }
+
+    @Test
+    fun updateQueueBackfillIncludesSourcesWithNewerValuesUnlessAlreadyOnDate() {
+        val midMarch = LocalDate(2026, 3, 15)
+        // In usedInApril, account & brokerage are last updated in Jan; savings is updated in Feb & Apr.
+        val normal = usedInApril.updateQueue(midMarch, today).queue()
+        assertEquals(listOf(account, brokerage), normal.sources.map { it.id })
+        assertEquals(1, normal.backfillAvailable, "only savings has a value after midMarch")
+        assertEquals(1, normal.leftOut)
+
+        val backfill = usedInApril.updateQueue(midMarch, today, includeBackfill = true).queue()
+        assertEquals(listOf(account, brokerage, savings), backfill.sources.map { it.id })
+        assertEquals(0, backfill.leftOut)
+        assertEquals(listOf(dollars), backfill.currencies.map { it.currency })
+
+        // Earlier than all snapshots: default has 0 due, backfill includes all 3.
+        val beforeAll = LocalDate(2026, 1, 15)
+        val normalEarlier = usedInApril.updateQueue(beforeAll, today).queue()
+        assertTrue(normalEarlier.sources.isEmpty())
+        assertEquals(3, normalEarlier.backfillAvailable)
+        val backfillEarlier = usedInApril.updateQueue(beforeAll, today, includeBackfill = true).queue()
+        assertEquals(3, backfillEarlier.sources.size)
+
+        // On january (where account & brokerage already have snapshots, but savings starts in february):
+        // backfill includes only savings and leaves out the two already recorded on january.
+        val onJan = usedInApril.updateQueue(january, today, includeBackfill = true).queue()
+        assertEquals(listOf(savings), onJan.sources.map { it.id })
+        assertEquals(1, onJan.backfillAvailable)
+        assertEquals(2, onJan.leftOut)
+    }
 }

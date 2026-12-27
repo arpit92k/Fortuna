@@ -16,6 +16,7 @@ import io.github.arpit92k.fortuna.core.recording.RecordingResult
 import io.github.arpit92k.fortuna.core.recording.UpdateQueueResult
 import io.github.arpit92k.fortuna.core.rates.Rate
 import io.github.arpit92k.fortuna.core.recording.addSnapshot
+import io.github.arpit92k.fortuna.core.recording.insertSnapshot
 import io.github.arpit92k.fortuna.core.recording.recordRate
 import io.github.arpit92k.fortuna.core.recording.updateQueue
 import io.github.arpit92k.fortuna.core.session.SessionState
@@ -30,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import java.util.Locale
 
-/** One source due in the update, with its last value as the screen shows it. */
+/** One source due in the update, with its reference value as the screen shows it. */
 data class DueSource(
     val id: SourceId,
     val name: String,
@@ -39,6 +40,12 @@ data class DueSource(
     val liability: Boolean,
     val lastValue: Money,
     val lastDate: LocalDate,
+    /** True when the update date is earlier than the source's latest snapshot (backfill). */
+    val isBackfill: Boolean = false,
+    /** True when the update date is earlier than the source's opening snapshot (becomes new opening). */
+    val isOpeningBackfill: Boolean = false,
+    /** True when [lastValue]/[lastDate] is the next snapshot after the update date rather than a prior one. */
+    val referenceIsNext: Boolean = false,
 )
 
 /** A foreign currency of a due source, with the rate in force on the update's date and how many days old it is. */
@@ -56,6 +63,8 @@ data class UpdatePlan(
     val rates: List<RateToConfirm> = emptyList(),
     /** Accounts at zero that were due on the date but are hidden, so left out; the screen warns about them. */
     val hiddenAtZero: List<DueSource> = emptyList(),
+    /** Active accounts with a newer value and no snapshot on [date] that can be included via backfill. */
+    val backfillAvailable: Int = 0,
 )
 
 /** The entry being typed for the current source. Kept across a lock, so nothing typed is lost. */
@@ -73,6 +82,8 @@ data class StepForm(
 data class UpdateUi(
     /** Null means today. */
     val date: LocalDate? = null,
+    /** Opt-in backfill mode: include active accounts that already have a newer value. */
+    val includeBackfill: Boolean = false,
     val plan: UpdatePlan? = null,
     /** True once S-14 has begun; the date is then fixed for this sitting. */
     val started: Boolean = false,
@@ -93,28 +104,48 @@ data class UpdateUi(
 }
 
 /** The update's plan for [date], from the core's update queue. */
-fun updatePlanOf(data: Dataset, date: LocalDate, today: LocalDate, hideZero: Boolean = false): UpdatePlan? {
-    val queue = (data.updateQueue(date, today) as? UpdateQueueResult.Success)?.queue ?: return null
+fun updatePlanOf(
+    data: Dataset,
+    date: LocalDate,
+    today: LocalDate,
+    hideZero: Boolean = false,
+    includeBackfill: Boolean = false,
+): UpdatePlan? {
+    val queue = (data.updateQueue(date, today, includeBackfill) as? UpdateQueueResult.Success)?.queue ?: return null
     val plan = UpdatePlan(
         date = date,
         due = queue.sources.map { source ->
             val latest = source.snapshots.latest()!!
+            val earliest = source.snapshots.earliest()!!
+            val isBackfill = date < latest.date
+            val isOpeningBackfill = date < earliest.date
+            val reference = if (isBackfill) {
+                source.snapshots.latestOnOrBefore(date) ?: earliest
+            } else {
+                latest
+            }
             DueSource(
                 id = source.id,
                 name = source.name,
                 category = data.category(source.categoryId)?.name.orEmpty(),
                 categoryId = source.categoryId,
                 liability = data.category(source.categoryId)?.kind == CategoryKind.LIABILITY,
-                lastValue = latest.value.value,
-                lastDate = latest.date,
+                lastValue = reference.value.value,
+                lastDate = reference.date,
+                isBackfill = isBackfill,
+                isOpeningBackfill = isOpeningBackfill,
+                referenceIsNext = isOpeningBackfill,
             )
         },
         leftOut = queue.leftOut,
         rates = queue.currencies.map { RateToConfirm(it.currency, it.lastRate?.value, it.lastRate?.date, it.ageInDays) },
+        backfillAvailable = queue.backfillAvailable,
     )
     if (!hideZero) return plan
-    // Due accounts whose latest value, before the date, is zero: hidden, and left out of this update.
-    val (atZero, due) = plan.due.partition { it.lastValue.minorUnits == 0L }
+    // Due accounts whose latest value is zero: hidden, and left out of this update.
+    val (atZero, due) = plan.due.partition { dueSource ->
+        data.source(dueSource.id)?.snapshots?.latest()?.value?.value?.minorUnits == 0L
+    }
     if (atZero.isEmpty()) return plan
     val stillDue = due.map { it.lastValue.currency }.toSet()
     return plan.copy(due = due, hiddenAtZero = atZero, rates = plan.rates.filter { it.currency in stillDue })
@@ -134,22 +165,24 @@ class UpdateViewModel(
     private val mutableUi = MutableStateFlow(UpdateUi())
     val ui: StateFlow<UpdateUi> = mutableUi.asStateFlow()
     private val chosenDate = MutableStateFlow<LocalDate?>(null)
+    private val backfillMode = MutableStateFlow(false)
 
     init {
         viewModelScope.launch {
-            combine(core.state, core.dataset, chosenDate, hideZero) { state, data, date, _ -> (state == SessionState.Unlocked && data != null) to date }
-                .collect { (open, date) ->
-                    // While locked the plan is kept as it was; it is worked out afresh on unlocking.
-                    if (open) {
-                        val plan = plan(date)
-                        mutableUi.update { it.copy(plan = plan) }
-                    }
+            combine(core.state, core.dataset, chosenDate, hideZero, backfillMode) { state, data, date, _, backfill ->
+                Triple(state == SessionState.Unlocked && data != null, date, backfill)
+            }.collect { (open, date, backfill) ->
+                // While locked the plan is kept as it was; it is worked out afresh on unlocking.
+                if (open) {
+                    val plan = plan(date, backfill)
+                    mutableUi.update { it.copy(plan = plan) }
                 }
+            }
         }
     }
 
-    private suspend fun plan(date: LocalDate?): UpdatePlan? = try {
-        core.run { read { data, today -> updatePlanOf(data, date ?: today, today, hideZero.value) } }
+    private suspend fun plan(date: LocalDate?, backfill: Boolean): UpdatePlan? = try {
+        core.run { read { data, today -> updatePlanOf(data, date ?: today, today, hideZero.value, backfill) } }
     } catch (e: IllegalStateException) {
         // Locked in the meantime.
         null
@@ -164,7 +197,15 @@ class UpdateViewModel(
     fun date(date: LocalDate?) {
         if (mutableUi.value.started) return
         chosenDate.value = date
-        mutableUi.update { it.copy(date = date) }
+        if (date == null) backfillMode.value = false
+        mutableUi.update { it.copy(date = date, includeBackfill = if (date == null) false else it.includeBackfill) }
+    }
+
+    /** Turns backdated backfill mode on or off on S-13 for accounts that already have newer values. */
+    fun includeBackfill(include: Boolean) {
+        if (mutableUi.value.started) return
+        backfillMode.value = include
+        mutableUi.update { it.copy(includeBackfill = include) }
     }
 
     /** Records a fresh [rate] for [currency] on the update's date. The plan then shows it as new. */
@@ -224,7 +265,7 @@ class UpdateViewModel(
             is MoneyParseResult.Success -> parsed.money
             is MoneyParseResult.Failure -> return problem(parsed.problem.asStepProblem(ValueEntryProblem.NO_VALUE))
         }
-        val added = if (form.added.isBlank()) {
+        val added = if (current.isOpeningBackfill || form.added.isBlank()) {
             Money(0, currency)
         } else {
             when (val parsed = parseAmount(form.added, currency, locale())) {
@@ -235,7 +276,13 @@ class UpdateViewModel(
         mutableUi.value = ui.copy(form = form.copy(saving = true, problem = null))
         viewModelScope.launch {
             val result = core.run {
-                record { data, today -> data.addSnapshot(current.id, plan.date, value, added, today, note = form.note, tags = form.tags) }
+                record { data, today ->
+                    if (current.isBackfill) {
+                        data.insertSnapshot(current.id, plan.date, value, added, today, note = form.note, tags = form.tags)
+                    } else {
+                        data.addSnapshot(current.id, plan.date, value, added, today, note = form.note, tags = form.tags)
+                    }
+                }
             }
             when (result) {
                 // The saved source now has a value on the date, so the queue moves past it.
@@ -264,6 +311,7 @@ class UpdateViewModel(
     /** Ends the sitting after the last source, ready for the next update. */
     fun finish() {
         chosenDate.value = null
+        backfillMode.value = false
         mutableUi.update { UpdateUi(plan = it.plan) }
     }
 
@@ -286,5 +334,6 @@ private fun AmountProblem.asStepProblem(whenEmpty: ValueEntryProblem): ValueEntr
 private fun RecordingError.asStepProblem(): ValueEntryProblem = when (this) {
     is RecordingError.DateInFuture -> ValueEntryProblem.DATE_IN_FUTURE
     is RecordingError.BeforeLatestSnapshot -> ValueEntryProblem.BEFORE_LATEST
+    is RecordingError.RateNeeded -> ValueEntryProblem.RATE_NEEDED
     else -> ValueEntryProblem.NOT_SAVED
 }

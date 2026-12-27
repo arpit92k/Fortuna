@@ -600,6 +600,7 @@ File-based handoff (UF-20): works with any AI assistant today while keeping Fort
 ### Step 40: backdated multi-account update in Periodic Update (UF-04, UF-06)
 
 - **Builds:** an opt-in backfill toggle on S-13 Update when a past date is chosen so accounts that already have newer values can be included in a backdated month-end walk (using `insertSnapshot` with automatic next-snapshot adjustment).
+  - **Built:** extended `Dataset.updateQueue` with `includeBackfill: Boolean = false` and `backfillAvailable` count in `UpdateQueue.kt`; wired backfill mode, prior/next reference snapshots, opening-backfill handling, and `insertSnapshot` saving in `UpdateViewModel.kt`; added the opt-in `"Include accounts with newer values"` switch on S-13 and backfill hints on S-14 in `UpdateScreens.kt` and `FortunaApp.kt`; added core and ViewModel tests in `RecordingRulesTest.kt` and `UpdateViewModelTest.kt`.
 - **Done when:** choosing a past date in S-13 lets the user opt in to backfill accounts with newer values and records historical entries across accounts cleanly.
 
 ### Step 41: backfilling already-closed historical accounts (UF-06, UF-07, UF-20)

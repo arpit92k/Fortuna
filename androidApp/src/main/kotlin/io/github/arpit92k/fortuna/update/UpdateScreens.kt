@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,6 +53,7 @@ fun UpdateStartScreen(
     onDate: (LocalDate?) -> Unit,
     onRate: (Currency, Rate) -> Unit,
     onStart: () -> Unit,
+    onIncludeBackfill: (Boolean) -> Unit = {},
     onBack: (() -> Unit)? = null,
 ) {
     val plan = ui.plan
@@ -103,9 +107,33 @@ fun UpdateStartScreen(
                         }
                         if (ui.rateNotSaved) Problem(stringResource(R.string.add_source_problem_not_saved))
                     }
+                    if (plan.backfillAvailable > 0 || ui.includeBackfill) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .toggleable(value = ui.includeBackfill, role = Role.Switch, onValueChange = onIncludeBackfill)
+                                .testTag("update-include-backfill"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(stringResource(R.string.update_include_backfill), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    pluralStringResource(R.plurals.update_include_backfill_body, plan.backfillAvailable, plan.backfillAvailable),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(checked = ui.includeBackfill, onCheckedChange = null)
+                        }
+                    }
                     if (plan.leftOut > 0) {
                         Text(
-                            pluralStringResource(R.plurals.update_left_out, plan.leftOut, plan.leftOut),
+                            pluralStringResource(
+                                if (ui.includeBackfill) R.plurals.update_left_out_backfill else R.plurals.update_left_out,
+                                plan.leftOut,
+                                plan.leftOut,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.testTag("update-left-out"),
@@ -191,7 +219,11 @@ fun UpdateStepScreen(
                 )
                 categoryIcon(current.category, current.categoryId)?.let { IconTile(it) }
                 Text(current.name, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.testTag("update-source"))
-                val last = stringResource(R.string.update_step_last, amount(current.lastValue), formatDate(current.lastDate))
+                val last = stringResource(
+                    if (current.referenceIsNext) R.string.update_step_next else R.string.update_step_last,
+                    amount(current.lastValue),
+                    formatDate(current.lastDate),
+                )
                 Text(last, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.readsHidden(last))
             }
         },
@@ -206,18 +238,34 @@ fun UpdateStepScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth().testTag("update-value"),
                 )
-                OutlinedTextField(
-                    value = form.added,
-                    onValueChange = onAdded,
-                    label = { Text(stringResource(if (current.liability) R.string.value_borrowed else R.string.value_added)) },
-                    supportingText = {
-                        Text(stringResource(if (current.liability) R.string.value_borrowed_hint else R.string.value_added_hint))
-                    },
-                    singleLine = true,
-                    enabled = !form.saving,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth().testTag("update-added"),
-                )
+                if (current.isOpeningBackfill) {
+                    Text(
+                        stringResource(R.string.value_opening_nothing_added),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = form.added,
+                        onValueChange = onAdded,
+                        label = { Text(stringResource(if (current.liability) R.string.value_borrowed else R.string.value_added)) },
+                        supportingText = {
+                            Text(
+                                stringResource(
+                                    when {
+                                        current.isBackfill -> R.string.update_step_backfill_hint
+                                        current.liability -> R.string.value_borrowed_hint
+                                        else -> R.string.value_added_hint
+                                    },
+                                ),
+                            )
+                        },
+                        singleLine = true,
+                        enabled = !form.saving,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth().testTag("update-added"),
+                    )
+                }
                 OutlinedTextField(
                     value = form.note,
                     onValueChange = onNote,
