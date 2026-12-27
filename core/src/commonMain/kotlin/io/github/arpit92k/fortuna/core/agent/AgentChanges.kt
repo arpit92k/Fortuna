@@ -461,15 +461,9 @@ fun Dataset.checkAgentChanges(text: String, today: LocalDate): AgentChangeCheck 
         }
         val acc = virtualAccounts.firstOrNull { it.status == Status.ACTIVE && it.name.equals(accountName, ignoreCase = true) }
             ?: virtualAccounts.lastOrNull { it.name.equals(accountName, ignoreCase = true) }
-        when {
-            acc == null -> {
-                problems += AgentChangeProblem.UnknownAccount("values", idx, accountName)
-                return@forEachIndexed
-            }
-            acc.status != Status.ACTIVE -> {
-                problems += AgentChangeProblem.AccountClosed("values", idx, acc.name)
-                return@forEachIndexed
-            }
+        if (acc == null) {
+            problems += AgentChangeProblem.UnknownAccount("values", idx, accountName)
+            return@forEachIndexed
         }
         val date = parseIsoDate(item.date.trim()) ?: run {
             problems += AgentChangeProblem.BadDate("values", idx, item.date)
@@ -477,6 +471,11 @@ fun Dataset.checkAgentChanges(text: String, today: LocalDate): AgentChangeCheck 
         }
         if (date > today) {
             problems += AgentChangeProblem.DateInFuture("values", idx, date)
+            return@forEachIndexed
+        }
+        // Closed accounts accept historical backfills strictly before their closing date without reopening.
+        if (acc.status != Status.ACTIVE && date >= acc.latestDate) {
+            problems += AgentChangeProblem.AccountClosed("values", idx, acc.name)
             return@forEachIndexed
         }
         val value = parseAmount(item.value.trim(), acc.currency) ?: run {
@@ -758,7 +757,7 @@ fun Dataset.applyAgentChanges(
 
     // 5. Values (already sorted by account and date)
     for (entry in plan.values) {
-        val source = data.activeSource(entry.account)
+        val source = data.activeSource(entry.account) ?: data.archivedSource(entry.account)
             ?: return RecordingResult.Failure(RecordingError.NoSuchSource(SourceId(-1)))
         val existing = source.snapshots.on(entry.date)
         val openingDate = source.snapshots.earliest()!!.date
@@ -915,6 +914,9 @@ private fun Dataset.findCategory(name: String): Category? =
 
 private fun Dataset.activeSource(name: String): Source? =
     sources.firstOrNull { it.status == Status.ACTIVE && it.name.equals(name, ignoreCase = true) }
+
+private fun Dataset.archivedSource(name: String): Source? =
+    sources.lastOrNull { it.status == Status.ARCHIVED && it.name.equals(name, ignoreCase = true) }
 
 private fun parseCategoryKind(text: String?): CategoryKind? = when (text?.trim()?.lowercase()) {
     "asset" -> CategoryKind.ASSET

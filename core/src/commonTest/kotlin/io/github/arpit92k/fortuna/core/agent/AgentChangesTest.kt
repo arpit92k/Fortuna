@@ -390,4 +390,43 @@ class AgentChangesTest {
         assertEquals(usd(1_500_000), brokerage.snapshots.on(apr)!!.value)
         assertEquals(usd(0), brokerage.snapshots.on(apr)!!.amountAdded)
     }
+
+    @Test
+    fun backfillsHistoricalValuesIntoAlreadyClosedAccountWithoutReopening() {
+        val data = seeded()
+        // Old Savings was opened on 2026-01-15 (£1,000) and closed on 2026-02-15 (£0, movedOut £1,000).
+        // Backfill a pre-opening date (2025-12-15) and a mid-life date (2026-02-01) while keeping it closed.
+        val dec = LocalDate(2025, 12, 15)
+        val feb1 = LocalDate(2026, 2, 1)
+        val json = """
+        {
+          "kind": "fortuna.changes",
+          "schemaVersion": 1,
+          "values": [
+            { "account": "Old Savings", "date": "2025-12-15", "value": "800.00", "tags": ["Historic"] },
+            { "account": "Old Savings", "date": "2026-02-01", "value": "1200.00", "added": "200.00" }
+          ]
+        }
+        """.trimIndent()
+
+        val plan = data.ready(json)
+        val adjustments = plan.values.mapNotNull { it.adjustment }.associateBy { it.date }
+        assertEquals(gbp(20_000), adjustments.getValue(jan).proposed, "Jan opening becomes +£200 added")
+        assertEquals(gbp(-120_000), adjustments.getValue(feb).proposed, "Feb closing adjusts to -£1,200 moved out")
+
+        val updated = data.applyAgentChanges(plan, today = today).dataset()
+        val old = updated.sources.first { it.name == "Old Savings" }
+        assertEquals(Status.ARCHIVED, old.status, "stays closed without reopening")
+        assertEquals(listOf(dec, jan, feb1, feb), old.snapshots.map { it.date })
+        assertEquals(gbp(80_000), old.snapshots.on(dec)!!.value)
+        assertEquals(gbp(20_000), old.snapshots.on(jan)!!.amountAdded)
+        assertEquals(gbp(120_000), old.snapshots.on(feb1)!!.value)
+        assertEquals(gbp(-120_000), old.snapshots.on(feb)!!.amountAdded)
+
+        // Values on or after the closing date are still refused with AccountClosed.
+        val onCloseProblems = data.problems(
+            """{"kind":"fortuna.changes","schemaVersion":1,"values":[{"account":"Old Savings","date":"2026-02-15","value":"500"}]}""",
+        )
+        assertEquals(listOf(AgentChangeProblem.AccountClosed("values", 1, "Old Savings")), onCloseProblems)
+    }
 }

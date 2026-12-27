@@ -293,7 +293,8 @@ fun Dataset.editSnapshot(
     tags: List<String> = emptyList(),
 ): RecordingResult {
     val source = source(id) ?: return fail(NoSuchSource(id))
-    if (source.status != Status.ACTIVE) return fail(SourceArchived(id))
+    // On a closed source, pre-closing history may be corrected; the closing snapshot itself requires reopening.
+    if (source.status != Status.ACTIVE && date >= source.snapshots.latest()!!.date) return fail(SourceArchived(id))
     checkCurrency(source, value, amountAdded)?.let { return fail(it) }
     if (source.snapshots.on(date) == null) return fail(NoSnapshotOnDate(date))
     if (date == source.snapshots.earliest()!!.date && amountAdded.minorUnits != 0L) {
@@ -360,10 +361,11 @@ fun Dataset.insertSnapshot(
     rate: Rate? = null,
 ): RecordingResult {
     val source = source(id) ?: return fail(NoSuchSource(id))
-    if (source.status != Status.ACTIVE) return fail(SourceArchived(id))
     checkCurrency(source, value, amountAdded)?.let { return fail(it) }
     if (nextAmountAdded != null) checkCurrency(source, nextAmountAdded)?.let { return fail(it) }
     if (date > today) return fail(DateInFuture(date, today))
+    // On a closed source, historical values strictly before its closing date may be backfilled without reopening.
+    if (source.status != Status.ACTIVE && date >= source.snapshots.latest()!!.date) return fail(SourceArchived(id))
     if (source.snapshots.on(date) != null) return fail(SnapshotOnDate(date))
     val opening = source.snapshots.earliest()!!
     val becomesOpening = date < opening.date

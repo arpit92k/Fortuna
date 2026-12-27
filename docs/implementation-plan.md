@@ -606,6 +606,7 @@ File-based handoff (UF-20): works with any AI assistant today while keeping Fort
 ### Step 41: backfilling already-closed historical accounts (UF-06, UF-07, UF-20)
 
 - **Builds:** support in core and `fortuna.changes` for inserting historical snapshots strictly before a closed account's closing date without having to reopen and re-close it.
+  - **Built:** updated `Dataset.insertSnapshot` and `Dataset.editSnapshot` in `RecordingRules.kt` to allow historical pre-closing entries (`date < closingDate`) on `Status.ARCHIVED` sources while still refusing dates on or after closing with `SourceArchived`; updated `AgentChanges.kt` (`checkAgentChanges`, `applyAgentChanges`, `archivedSource`) and `AGENT_SCHEMA_GUIDE` in `AgentExport.kt`; added tests in `RecordingRulesTest.kt`, `AgentChangesTest.kt`, and `AgentHandoffTest.kt`.
 - **Done when:** an AI change file can backfill historical dates before an already-closed account's closing date while still refusing dates on or after the closing date.
 
 ## Stage 9: protecting more data

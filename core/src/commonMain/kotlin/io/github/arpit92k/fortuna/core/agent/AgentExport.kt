@@ -172,7 +172,7 @@ Historical & backdated imports:
 - Any past date (up to today) is allowed in "accounts", "values" and "rates", so you can convert historical statements, spreadsheets or PDFs from any format into a single file.
 - For a new account with historical data, put its earliest date in "accounts" ("action": "add") and all later dates in "values" (if older dates appear in "values", Fortuna promotes the earliest date as the opening balance).
 - The earliest date of an account is its opening balance and must omit "added" (or set "added": "0"). When backdating earlier than an existing account's "firstDate", include historical "rates" on or before that earliest date for any foreign-currency account.
-- Already-closed historical accounts can be imported in one file: "accounts" "add" on the opening date, historical "values" in between, and "accounts" "close" on the closing date.
+- Already-closed historical accounts can be imported in one file: "accounts" "add" on the opening date, historical "values" in between, and "accounts" "close" on the closing date. You can also backfill historical values strictly before the closing date ("lastUpdated") of an already-closed ("archived") account without reopening it.
 
 Example:
 $AGENT_GUIDE_EXAMPLE

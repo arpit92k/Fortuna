@@ -6,11 +6,13 @@ import io.github.arpit92k.fortuna.TestPhone
 import io.github.arpit92k.fortuna.core.agent.AGENT_KIND_STRUCTURE
 import io.github.arpit92k.fortuna.core.agent.AgentChangeProblem
 import io.github.arpit92k.fortuna.core.domain.CategoryId
+import io.github.arpit92k.fortuna.core.domain.Status
 import io.github.arpit92k.fortuna.core.money.Currency
 import io.github.arpit92k.fortuna.core.money.Money
 import io.github.arpit92k.fortuna.core.rates.Rate
 import io.github.arpit92k.fortuna.core.rates.RateParseResult
 import io.github.arpit92k.fortuna.core.recording.addSource
+import io.github.arpit92k.fortuna.core.recording.closeSource
 import io.github.arpit92k.fortuna.dashboard.DashboardViewModel
 import io.github.arpit92k.fortuna.navigation.Destination
 import io.github.arpit92k.fortuna.navigation.entersValue
@@ -366,5 +368,37 @@ class AgentHandoffTest {
         assertEquals(13, isa.snapshots.size)
         assertEquals(LocalDate(2025, 1, 15), isa.snapshots.earliest()!!.date)
         assertEquals(Money(115_000, pounds), isa.snapshots.on(LocalDate(2026, 1, 15))!!.amountAdded)
+    }
+
+    @Test
+    fun backfillsAlreadyClosedAccountThroughAgentHandoff() = runTest(dispatcher) {
+        core.run {
+            record { data, today -> data.addSource("Old ISA", CategoryId(2), jan, Money(500_000, pounds), today) }
+            record { data, today -> data.closeSource(data.sources.last().id, feb, today) }
+        }
+        advanceUntilIdle()
+
+        val dec = LocalDate(2025, 12, 15)
+        files.saved["content://closed-backfill"] = """
+        {
+          "kind": "fortuna.changes",
+          "schemaVersion": 1,
+          "values": [
+            { "account": "Old ISA", "date": "2025-12-15", "value": "4000.00", "note": "Prior statement" }
+          ]
+        }
+        """.trimIndent().encodeToByteArray()
+
+        agent.fileChosen("content://closed-backfill")
+        advanceUntilIdle()
+        assertIs<AgentHandoffStep.Preview>(agent.step.value)
+
+        agent.confirm()
+        advanceUntilIdle()
+        assertEquals(AgentHandoffStep.Done(appliedChanges = 1), agent.step.value)
+        val old = core.dataset.value!!.sources.first { it.name == "Old ISA" }
+        assertEquals(Status.ARCHIVED, old.status)
+        assertEquals(listOf(dec, jan, feb), old.snapshots.map { it.date })
+        assertEquals(Money(400_000, pounds), old.snapshots.on(dec)!!.value)
     }
 }
