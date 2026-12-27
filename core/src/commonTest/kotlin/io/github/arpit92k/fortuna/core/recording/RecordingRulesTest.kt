@@ -438,11 +438,25 @@ class RecordingRulesTest {
     }
 
     @Test
-    fun insertingIsRefusedOnADateWithAValueInTheFutureOrOnAClosedSource() {
+    fun insertingIsRefusedOnADateWithAValueInTheFutureOrOnOrAfterClosing() {
         assertEquals(SnapshotOnDate(april), twoValues.insertSnapshot(account, april, gbp(1), gbp(0), today).error())
         assertEquals(DateInFuture(tomorrow, today), twoValues.insertSnapshot(account, tomorrow, gbp(1), gbp(0), today).error())
         val closed = twoValues.closeSource(account, today, today).dataset()
-        assertEquals(SourceArchived(account), closed.insertSnapshot(account, february, gbp(1), gbp(0), today).error())
+        // On or after the closing date is still refused on a closed source.
+        assertEquals(SourceArchived(account), closed.insertSnapshot(account, today, gbp(1), gbp(0), today).error())
+        assertEquals(SourceArchived(account), closed.editSnapshot(account, today, gbp(0), gbp(0)).error())
+
+        // Strictly before the closing date is allowed and keeps the source closed with exact totals.
+        val backfilled = closed.insertSnapshot(account, february, gbp(280_000), gbp(20_000), today).dataset()
+        val src = backfilled.source(account)!!
+        assertEquals(Status.ARCHIVED, src.status)
+        assertEquals(listOf(january, february, april, today), src.snapshots.map { it.date })
+        assertEquals(gbp(280_000), src.snapshots.on(february)!!.value)
+        assertEquals(gbp(30_000), src.snapshots.on(april)!!.amountAdded, "April adjusted from £500 to £300")
+
+        // Pre-closing history can also be corrected while closed.
+        val corrected = backfilled.editSnapshot(account, february, gbp(285_000), gbp(25_000)).dataset()
+        assertEquals(gbp(285_000), corrected.source(account)!!.snapshots.on(february)!!.value)
     }
 
     @Test
