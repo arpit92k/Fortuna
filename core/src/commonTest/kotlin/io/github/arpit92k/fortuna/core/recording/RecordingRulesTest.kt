@@ -606,4 +606,32 @@ class RecordingRulesTest {
         assertSame(before, withBoth)
         assertEquals(copy, withBoth)
     }
+
+    @Test
+    fun insertingBeforeOpeningOfForeignSourceAcceptsInlineRateAtomically() {
+        val earlier = LocalDate(2025, 12, 1)
+        val decRate = rate("0.82", dollars, pounds)
+
+        // Without an inline rate, backdating before the earliest USD rate is refused.
+        assertEquals(
+            RateNeeded(dollars, earlier),
+            withBoth.insertSnapshot(brokerage, earlier, usd(400_000), usd(0), today).error(),
+        )
+
+        // Passing the historical rate records both the rate and the backdated opening snapshot atomically.
+        val updated = withBoth.insertSnapshot(brokerage, earlier, usd(400_000), usd(0), today, rate = decRate).dataset()
+        assertEquals(decRate, updated.rates[dollars]!!.on(earlier))
+        assertEquals(earlier, updated.source(brokerage)!!.snapshots.earliest()!!.date)
+        assertEquals(usd(400_000), updated.source(brokerage)!!.snapshots.on(earlier)!!.value)
+
+        // Rejects a rate passed for a base-currency source or with mismatched currencies.
+        assertEquals(
+            BaseCurrencyHasNoRate,
+            withBoth.insertSnapshot(account, earlier, gbp(100_000), gbp(0), today, rate = decRate).error(),
+        )
+        assertEquals(
+            WrongRateCurrencies(dollars, rate("0.85", euros, pounds)),
+            withBoth.insertSnapshot(brokerage, earlier, usd(400_000), usd(0), today, rate = rate("0.85", euros, pounds)).error(),
+        )
+    }
 }

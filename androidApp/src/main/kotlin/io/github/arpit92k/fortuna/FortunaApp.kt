@@ -554,6 +554,9 @@ private fun UnlockedApp(core: Core, screens: Screens) {
                 availableTags = data.tags,
                 onToggleTag = screens.valueEntry::toggleTag,
                 onAddTag = screens.valueEntry::addTag,
+                base = data.baseCurrency,
+                rateInUse = rateInUse(data, source.currency, form.date ?: source.today),
+                onRate = screens.valueEntry::rate,
                 onBack = tryLeave,
             )
         }

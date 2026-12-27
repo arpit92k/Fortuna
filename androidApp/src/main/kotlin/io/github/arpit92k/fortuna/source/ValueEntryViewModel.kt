@@ -10,6 +10,7 @@ import io.github.arpit92k.fortuna.core.money.AmountProblem
 import io.github.arpit92k.fortuna.core.money.Currency
 import io.github.arpit92k.fortuna.core.money.Money
 import io.github.arpit92k.fortuna.core.money.MoneyParseResult
+import io.github.arpit92k.fortuna.core.rates.Rate
 import io.github.arpit92k.fortuna.core.recording.RecordingError
 import io.github.arpit92k.fortuna.core.recording.RecordingResult
 import io.github.arpit92k.fortuna.core.recording.addSnapshot
@@ -47,6 +48,8 @@ data class ValueEntryForm(
     val adjustment: NextAdjustment? = null,
     /** The later value's amount added, as typed, once [adjustment] is shown. */
     val nextAdded: String = "",
+    /** Historical exchange rate entered inline when backdating a foreign account before its earliest rate. */
+    val rate: Rate? = null,
 )
 
 /** What the form needs to know about the source: its currency and dates. */
@@ -149,7 +152,9 @@ class ValueEntryViewModel(private val core: Core, private val locale: () -> Loca
 
     fun added(text: String) = edit { it.copy(added = text) }
 
-    fun date(date: LocalDate?) = edit { it.copy(date = date) }
+    fun date(date: LocalDate?) = edit { it.copy(date = date, rate = null) }
+
+    fun rate(rate: Rate?) = mutableForm.update { if (it.saving) it else it.copy(rate = rate, problem = null) }
 
     fun note(text: String) = edit { it.copy(note = text) }
 
@@ -216,7 +221,18 @@ class ValueEntryViewModel(private val core: Core, private val locale: () -> Loca
         }
         if (inserting && nextAdded == null) {
             viewModelScope.launch {
-                val adjustment = core.run { read { data, _ -> data.insertAdjustment(source.id, date, value, added) } }
+                val (needsRate, adjustment) = core.run {
+                    read { data, _ ->
+                        val missingRate = date < source.opening &&
+                            source.currency != data.baseCurrency &&
+                            data.rates[source.currency]?.latestOnOrBefore(date) == null
+                        missingRate to data.insertAdjustment(source.id, date, value, added)
+                    }
+                }
+                if (needsRate && form.rate == null) {
+                    mutableForm.update { it.copy(problem = ValueEntryProblem.RATE_NEEDED) }
+                    return@launch
+                }
                 mutableForm.update { it.copy(adjustment = adjustment, nextAdded = adjustment?.let { a -> typedText(a.proposed) }.orEmpty(), problem = null) }
             }
             return
@@ -229,7 +245,7 @@ class ValueEntryViewModel(private val core: Core, private val locale: () -> Loca
                         editing != null -> data.editSnapshot(source.id, editing, value, added, note = form.note, tags = form.tags)
                         // Replacing a value before the latest is a correction of it.
                         existing && date < source.latest -> data.editSnapshot(source.id, date, value, added, note = form.note, tags = form.tags)
-                        inserting -> data.insertSnapshot(source.id, date, value, added, today, note = form.note, nextAmountAdded = nextAdded, tags = form.tags)
+                        inserting -> data.insertSnapshot(source.id, date, value, added, today, note = form.note, nextAmountAdded = nextAdded, tags = form.tags, rate = form.rate)
                         else -> data.addSnapshot(source.id, date, value, added, today, note = form.note, tags = form.tags)
                     }
                 }

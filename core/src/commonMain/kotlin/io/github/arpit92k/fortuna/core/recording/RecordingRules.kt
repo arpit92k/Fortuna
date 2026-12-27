@@ -345,7 +345,8 @@ fun Dataset.insertAdjustment(id: SourceId, date: LocalDate, value: Money, amount
  *
  * Before the opening value, the new snapshot is the opening one: it has no
  * amount added, all of it counts as put in, and a foreign source needs a
- * rate on or before its date.
+ * rate on or before its date. Pass [rate] to record a historical exchange rate
+ * on [date] atomically with the inserted snapshot.
  */
 fun Dataset.insertSnapshot(
     id: SourceId,
@@ -356,6 +357,7 @@ fun Dataset.insertSnapshot(
     note: String? = null,
     nextAmountAdded: Money? = null,
     tags: List<String> = emptyList(),
+    rate: Rate? = null,
 ): RecordingResult {
     val source = source(id) ?: return fail(NoSuchSource(id))
     if (source.status != Status.ACTIVE) return fail(SourceArchived(id))
@@ -366,9 +368,16 @@ fun Dataset.insertSnapshot(
     val opening = source.snapshots.earliest()!!
     val becomesOpening = date < opening.date
     if (becomesOpening && amountAdded.minorUnits != 0L) return fail(OpeningBalanceHasNoAmountAdded)
+    var newRates = rates
+    if (rate != null) {
+        val base = baseCurrency ?: return fail(BaseCurrencyNotChosen)
+        if (source.currency == base) return fail(BaseCurrencyHasNoRate)
+        if (!rate.relates(source.currency, base)) return fail(WrongRateCurrencies(source.currency, rate))
+        newRates = newRates + (source.currency to (newRates[source.currency] ?: DatedValues.empty()).with(date, rate))
+    }
     if (becomesOpening) {
         val base = baseCurrency ?: return fail(BaseCurrencyNotChosen)
-        if (source.currency != base && rates[source.currency]?.latestOnOrBefore(date) == null) {
+        if (source.currency != base && newRates[source.currency]?.latestOnOrBefore(date) == null) {
             return fail(RateNeeded(source.currency, date))
         }
     }
@@ -381,7 +390,7 @@ fun Dataset.insertSnapshot(
     }
     // A new opening value is all put in; what the old one had gained is now in the period after it.
     val changed = if (becomesOpening) source.copy(snapshots = snapshots, openingPrincipal = null) else source.copy(snapshots = snapshots)
-    return ok(replaceSource(changed).withKnownTags(cleanedTags))
+    return ok(replaceSource(changed).copy(rates = newRates).withKnownTags(cleanedTags))
 }
 
 /**

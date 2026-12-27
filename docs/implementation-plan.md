@@ -594,6 +594,7 @@ File-based handoff (UF-20): works with any AI assistant today while keeping Fort
 ### Step 39: inline historical exchange rate on manual backdated entry (UF-06, UF-09)
 
 - **Builds:** inline `RateDialog` on S-12 Value entry when backdating a foreign-currency account earlier than its earliest recorded exchange rate, saving the historical rate and backdated value together without leaving the form.
+  - **Built:** added optional `rate: Rate? = null` to `Dataset.insertSnapshot` in `RecordingRules.kt` so a historical FX rate is validated and recorded atomically alongside the backdated snapshot; added inline rate state (`ValueEntryForm.rate`, early `RATE_NEEDED` check on save) in `ValueEntryViewModel.kt`, inline rate prompt and `RateDialog` in `ValueEntryScreen.kt`, wiring in `FortunaApp.kt`, and core + ViewModel tests in `RecordingRulesTest.kt` and `SourceFlowTest.kt`.
 - **Done when:** backdating a foreign account before its earliest rate prompts inline for the historical rate and saves both atomically.
 
 ### Step 40: backdated multi-account update in Periodic Update (UF-04, UF-06)
