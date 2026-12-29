@@ -67,11 +67,19 @@ class MainActivity : FragmentActivity() {
         super.onResume()
         resumed = true
         splitScreen = isInMultiWindowMode
+        // Always point biometrics at the foreground activity, even if another task launched a
+        // second instance (for example via Play Store "Open" or a Share intent) and later left.
+        (application as FortunaApplication).biometrics.attach(this)
     }
 
     override fun onPause() {
         resumed = false
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        (application as FortunaApplication).biometrics.detach(this)
+        super.onDestroy()
     }
 
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {

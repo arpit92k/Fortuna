@@ -87,9 +87,14 @@ class AndroidBiometrics(context: Context) : Biometrics {
     private val changedMarker = File(app.filesDir, CHANGED_FILE)
     private var host: WeakReference<FragmentActivity>? = null
 
-    /** The screen that shows the prompt. The activity calls this as it is created. */
+    /** The screen that shows the prompt. The activity calls this when created and resumed. */
     fun attach(activity: FragmentActivity) {
         host = WeakReference(activity)
+    }
+
+    /** Clears the host when that activity is destroyed, without overwriting a newer one. */
+    fun detach(activity: FragmentActivity) {
+        if (host?.get() === activity) host = null
     }
 
     override fun available(): Boolean =
@@ -172,8 +177,13 @@ class AndroidBiometrics(context: Context) : Biometrics {
     /** Shows the prompt for [cipher]; the cipher it returns is unlocked for one use. */
     private suspend fun prompt(cipher: Cipher, title: Int): BiometricResult<Cipher> {
         val activity = host?.get() ?: return BiometricResult.Failed
-        // The prompt is a fragment: showing it while the screen is not in front would crash the app.
-        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return BiometricResult.Cancelled
+        // The prompt is a fragment: showing it while the screen is not in front or its state is
+        // saved would either crash or return without firing any callback (leaving unlock stuck).
+        if (activity.isFinishing || activity.isDestroyed || activity.supportFragmentManager.isStateSaved ||
+            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            return BiometricResult.Cancelled
+        }
         return suspendCancellableCoroutine { continuation ->
             val callback = object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {

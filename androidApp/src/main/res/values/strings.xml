@@ -537,6 +537,8 @@
     <string name="chart_invested">Net deposits</string>
     <string name="chart_marked">Tags &amp; notes</string>
     <string name="chart_marked_title">Marked on this chart</string>
+    <string name="chart_marked_show_all">Show all %1$d</string>
+    <string name="chart_marked_show_fewer">Show fewer</string>
     <string name="chart_gain">gain %1$s</string>
 
     <!-- Tags on values (step 33) -->

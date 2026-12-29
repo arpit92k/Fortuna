@@ -251,7 +251,10 @@ private fun UnlockedApp(core: Core, screens: Screens) {
                 navigator.open(Destination.Update)
             },
             onSettings = { navigator.open(Destination.Settings) },
-            onLock = { core.post { lock() } },
+            onLock = {
+                screens.biometrics.suppressAutoPrompt()
+                core.post { lock() }
+            },
             onToggleAmounts = screens.amounts::toggle,
             onShowIn = screens.dashboard::showIn,
             onToggleZero = { screens.zeroAccounts.hide(!screens.zeroAccounts.hidden.value) },

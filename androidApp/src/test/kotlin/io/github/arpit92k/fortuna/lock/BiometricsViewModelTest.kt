@@ -250,4 +250,32 @@ class BiometricsViewModelTest {
         advanceUntilIdle()
         assertFalse(biometrics.ui.value.enabled)
     }
+
+    @Test
+    fun manualLockSkipsImmediatePromptAndUnlocksFromButton() = runTest(dispatcher) {
+        setUp()
+        biometrics.enable()
+        advanceUntilIdle()
+        val before = sensor.prompts
+
+        biometrics.suppressAutoPrompt()
+        lock()
+        biometrics.lockScreenShown()
+        advanceUntilIdle()
+        assertEquals(before, sensor.prompts, "manual lock does not immediately prompt to unlock")
+        assertIs<SessionState.Locked>(core.state.value)
+
+        // Tapping "Use fingerprint" on the lock screen still unlocks right away.
+        biometrics.unlock()
+        advanceUntilIdle()
+        assertEquals(before + 1, sensor.prompts)
+        assertEquals(SessionState.Unlocked, core.state.value)
+
+        // A later auto-lock still prompts automatically once.
+        lock()
+        biometrics.lockScreenShown()
+        advanceUntilIdle()
+        assertEquals(before + 2, sensor.prompts)
+        assertEquals(SessionState.Unlocked, core.state.value)
+    }
 }

@@ -17,6 +17,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,11 +62,14 @@ fun ChartScreen(
     breakdown: ((LocalDate?) -> NetWorthChange?)? = null,
 ) {
     var range by rememberSaveable { mutableStateOf(ChartRange.ALL) }
+    var showAllNotes by rememberSaveable { mutableStateOf(false) }
     val today = remember { java.time.LocalDate.now().toKotlinLocalDate() }
     val shown = remember(points, range) { pointsFrom(points, range.start(today)) }
     val summary = remember(shown, liability) { rangeSummary(shown, liability) }
     val split = remember(shown, breakdown) { if (shown.isEmpty()) null else breakdown?.invoke(breakdownStart(shown)) }
-    val markedPoints = remember(shown) { shown.filter { it.marked }.reversed() }
+    val markedEntries = remember(shown) {
+        shown.filter { it.marked }.reversed().flatMap { point -> point.annotations.map { point.date to it } }
+    }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding().testTag(CHART_SCREEN)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 4.dp, end = 16.dp)) {
@@ -73,13 +77,15 @@ fun ChartScreen(
             Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            // Tall enough: the chart takes what the figures leave. Too short, as on a phone turned sideways:
-            // the page scrolls, and the chart keeps a height of its own.
-            val roomy = maxHeight >= MinFillHeight
+            // Tall enough with no notes below: the chart takes what the figures leave.
+            // Too short (e.g. landscape) or with marked notes below: the page scrolls and
+            // the chart keeps a guaranteed height so any number of notes never squeezes it away.
+            val fillRemaining = maxHeight >= MinFillHeight && markedEntries.isEmpty()
+            val scrollingHeight = (maxHeight - HeaderAllowance).coerceIn(ScrollingChartHeight, MaxScrollingChartHeight)
             Column(
                 Modifier
                     .fillMaxSize()
-                    .then(if (roomy) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                    .then(if (fillRemaining) Modifier else Modifier.verticalScroll(rememberScrollState()))
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
@@ -103,18 +109,22 @@ fun ChartScreen(
                     ChartRange.entries.forEachIndexed { index, choice ->
                         SegmentedButton(
                             selected = range == choice,
-                            onClick = { range = choice },
+                            onClick = {
+                                range = choice
+                                showAllNotes = false
+                            },
                             shape = SegmentedButtonDefaults.itemShape(index, ChartRange.entries.size),
                             modifier = Modifier.testTag("range-${choice.name}"),
                         ) { Text(stringResource(choice.label())) }
                     }
                 }
-                if (roomy) {
+                if (fillRemaining) {
                     ValueChart(shown, Modifier.fillMaxWidth().weight(1f), fill = true)
                 } else {
-                    ValueChart(shown, Modifier.fillMaxWidth().height(ScrollingChartHeight), fill = true)
+                    ValueChart(shown, Modifier.fillMaxWidth().height(scrollingHeight), fill = true)
                 }
-                if (markedPoints.isNotEmpty()) {
+                if (markedEntries.isNotEmpty()) {
+                    val visibleEntries = if (showAllNotes) markedEntries else markedEntries.take(InitialVisibleNotes)
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("chart-markers-list"),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -124,12 +134,24 @@ fun ChartScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        markedPoints.take(5).forEach { point ->
-                            point.annotations.forEach { annotation ->
+                        visibleEntries.forEach { (date, annotation) ->
+                            Text(
+                                "${formatDate(date)} · ${annotation.summary()}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        if (markedEntries.size > InitialVisibleNotes) {
+                            TextButton(
+                                onClick = { showAllNotes = !showAllNotes },
+                                modifier = Modifier.testTag("chart-markers-toggle"),
+                            ) {
                                 Text(
-                                    "${formatDate(point.date)} · ${annotation.summary()}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    if (showAllNotes) {
+                                        stringResource(R.string.chart_marked_show_fewer)
+                                    } else {
+                                        stringResource(R.string.chart_marked_show_all, markedEntries.size)
+                                    },
                                 )
                             }
                         }
@@ -180,7 +202,14 @@ private fun ChartRange.label(): Int = when (this) {
 /** Below this height the chart page scrolls, rather than squeezing the chart. */
 private val MinFillHeight = 480.dp
 
-/** The chart's height when the page scrolls. */
+/** Space reserved for the figures and range selector when sizing a scrolling chart. */
+private val HeaderAllowance = 240.dp
+
+/** Minimum and maximum heights of the chart when the page scrolls. */
 private val ScrollingChartHeight = 280.dp
+private val MaxScrollingChartHeight = 380.dp
+
+/** How many marked notes are shown before the user expands the full list. */
+private const val InitialVisibleNotes = 5
 
 const val CHART_SCREEN = "chart-screen"
