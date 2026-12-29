@@ -98,6 +98,15 @@ class BiometricsViewModel(private val core: Core, private val biometrics: Biomet
         mutableUi.update { it.copy(enableAfterUnlock = on) }
     }
 
+    /**
+     * Skips the automatic prompt for the lock that is about to happen, used
+     * when the user locks the app manually so it does not immediately ask to
+     * unlock again. The lock screen's "Use fingerprint" button still works.
+     */
+    fun suppressAutoPrompt() {
+        askedThisLock = true
+    }
+
     /** The lock screen came to the front: asks by itself, once per lock. */
     fun lockScreenShown() {
         if (askedThisLock || !biometrics.enabled()) return
